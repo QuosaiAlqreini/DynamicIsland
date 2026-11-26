@@ -25,7 +25,7 @@ class InfoWidget(QWidget):
         lay.setContentsMargins(14, 10, 14, 6)
         lay.setSpacing(6)
         head = QHBoxLayout()
-        self.badge = QLabel("ℹ️ MY INFO")
+        self.badge = QLabel("My info")
         head.addWidget(self.badge)
         head.addStretch()
         self.btn = QPushButton("🎨 Customize")
@@ -73,8 +73,8 @@ class InfoWidget(QWidget):
             return
         for i, item in enumerate(items[:MAX_CARDS]):
             card = QFrame()
-            card.setStyleSheet(f"QFrame {{ background: {t['card_bg']}; border: 1px solid {t['border_color']};"
-                               f" border-radius: 10px; }} QLabel {{ border: none; background: transparent; }}")
+            card.setStyleSheet(f"QFrame {{ background: {t['card_bg']}; border: none;"
+                               f" border-radius: 14px; }} QLabel {{ border: none; background: transparent; }}")
             v = QVBoxLayout(card)
             v.setContentsMargins(10, 6, 10, 6)
             v.setSpacing(0)

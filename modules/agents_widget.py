@@ -58,7 +58,7 @@ class AgentsWidget(QWidget):
         right = QVBoxLayout()
         right.setSpacing(5)
         head = QHBoxLayout()
-        self.badge = QLabel("👾 ROBO · AI & AGENTS")
+        self.badge = QLabel("Ask Robo")
         head.addWidget(self.badge)
         head.addStretch()
         self.project = QLabel("")
@@ -103,7 +103,8 @@ class AgentsWidget(QWidget):
                                 ("⚙", "AI settings: Qwen 3.5 (free), cloud, keys", self.open_ai_settings.emit)):
             b = QPushButton(icon)
             b.setToolTip(tip)
-            b.setFixedSize(26, 24)
+            b.setFixedSize(30, 28)
+            b.setProperty("icon_button", True)
             b.clicked.connect(slot)
             ask_row.addWidget(b)
             self.tool_buttons.append(b)
@@ -134,8 +135,10 @@ class AgentsWidget(QWidget):
         self.model.setStyleSheet(f"color: {t['accent']}; font-size: 9px;")
         self.ask.setStyleSheet(f"QLineEdit {{ {input_style(t)} border-color: {t['accent']}; }}")
         css = small_button_style(t)
-        for b in (self.btn_connect, self.btn_later, *self.tool_buttons):
+        for b in (self.btn_connect, self.btn_later):
             b.setStyleSheet(css)
+        for b in self.tool_buttons:                 # icon buttons: no side padding
+            b.setStyleSheet(css.replace("padding: 5px 11px", "padding: 0px"))
         self.card.setStyleSheet(f"QFrame {{ background: {_rgba(t['warning'], 0.12)}; border: 1px solid {t['warning']};"
                                 f" border-radius: 10px; }} QLabel {{ border: none; background: transparent; }}")
         self.card_title.setStyleSheet(f"color: {t['text_primary']}; font-size: 12px; font-weight: 700;")

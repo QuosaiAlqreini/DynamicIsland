@@ -133,7 +133,7 @@ class SystemWidget(QWidget):
         right = QVBoxLayout()
         right.setSpacing(2)
         head = QHBoxLayout()
-        self.title = QLabel("WHAT USES MY RAM")
+        self.title = QLabel("What uses my RAM")
         head.addWidget(self.title)
         head.addStretch()
         self.own = QLabel("")
@@ -167,7 +167,7 @@ class SystemWidget(QWidget):
         self.ram_gauge.set_colors(t["accent_secondary"], t["bg_secondary"], t["text_primary"])
         for lbl in (self.gb_label, self.cpu_label, self.bat_label, self.uptime_label):
             lbl.setStyleSheet(f"color: {t['text_secondary']}; font-size: 9px;")
-        self.title.setStyleSheet(f"color: {t['accent']}; font-size: 9px; font-weight: 700; letter-spacing: 1px;")
+        self.title.setStyleSheet(f"color: {t['text_secondary']}; font-size: 11px; font-weight: 600;")
         self.own.setStyleSheet(f"color: {t['text_secondary']}; font-size: 9px;")
         self.empty.setStyleSheet(f"color: {t['text_secondary']}; font-size: 9px;")
         self.tip.setStyleSheet(f"color: {t['text_secondary']}; font-size: 9px; font-style: italic;")

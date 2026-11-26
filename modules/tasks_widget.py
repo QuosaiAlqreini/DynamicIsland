@@ -24,7 +24,7 @@ class TasksWidget(QWidget):
         lay.setContentsMargins(14, 10, 14, 6)
         lay.setSpacing(5)
         head = QHBoxLayout()
-        self.badge = QLabel("✅ TASKS & REMINDERS")
+        self.badge = QLabel("Tasks")
         head.addWidget(self.badge)
         head.addStretch()
         self.count = QLabel("")

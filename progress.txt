@@ -197,3 +197,8 @@ Started: 2026-10-31 16:50
 - HomeWidget.refresh skipped while hidden and ran on a 1 s timer -> empty tiles on open;
   refresh in showEvent.
 - Check visibility of child buttons with isHidden() in tests (isVisible needs a shown window).
+
+## US-038 - Calmer visual design
+- Most of the look comes from styles.py helpers (badge_style, small_button_style, list_style,
+  input_style, card_style); tints use text_primary alpha so light themes keep working.
+- Fixed-size icon buttons need padding 0 or the pill padding clips the icon.

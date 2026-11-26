@@ -440,7 +440,7 @@ class DayWidget(QWidget):
         # Water column
         wcol = QVBoxLayout()
         wcol.setSpacing(4)
-        self.water_badge = QLabel("💧 WATER")
+        self.water_badge = QLabel("Water")
         self.water_badge.setFixedHeight(20)
         wcol.addWidget(self.water_badge, alignment=Qt.AlignmentFlag.AlignLeft)
         wcol.addStretch()
@@ -463,7 +463,7 @@ class DayWidget(QWidget):
         pcol = QVBoxLayout()
         pcol.setSpacing(2)
         head = QHBoxLayout()
-        self.prayer_badge = QLabel("🕌 PRAYER TIMES")
+        self.prayer_badge = QLabel("Prayer times")
         head.addWidget(self.prayer_badge)
         head.addStretch()
         self.next_label = QLabel("")

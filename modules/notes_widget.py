@@ -29,7 +29,7 @@ class NotesWidget(QWidget):
         layout.setSpacing(4)
 
         head = QHBoxLayout()
-        self.badge = QLabel("📝 QUICK NOTES")
+        self.badge = QLabel("Notes")
         head.addWidget(self.badge)
         head.addStretch()
         self.status = QLabel("autosaved")

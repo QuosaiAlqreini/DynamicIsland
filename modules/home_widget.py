@@ -5,6 +5,7 @@ from PyQt6.QtCore import Qt, QTimer, QPointF, pyqtSignal
 from PyQt6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QGridLayout, QLabel, QPushButton, QFrame
 
 from modules.robo import RoboWidget, mood_for
+from styles import _rgba
 from services.focus_timer_service import format_seconds
 
 
@@ -67,16 +68,17 @@ class HomeWidget(QWidget):
 
     def _apply_styles(self):
         t = self.theme
-        self.agent_card.setStyleSheet(f"QFrame {{ background: {t['card_bg']}; border: 1px solid {t['border_color']};"
-                                      f" border-radius: 14px; }} QLabel {{ border: none; background: transparent; }}")
+        self.agent_card.setStyleSheet(f"QFrame {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:1,"
+                                      f" stop:0 {_rgba(t['accent'], 0.16)}, stop:1 {_rgba(t['accent_secondary'], 0.06)});"
+                                      f" border: none; border-radius: 18px; }} QLabel {{ border: none; background: transparent; }}")
         self.agent_title.setStyleSheet(f"color: {t['text_primary']}; font-size: 12px; font-weight: 700;")
         self.agent_status.setStyleSheet(f"color: {t['accent']}; font-size: 11px; font-weight: 600;")
         self.agent_detail.setStyleSheet(f"color: {t['text_secondary']}; font-size: 10px;")
         for b in self.tiles.values():
             b.setStyleSheet(f"""QPushButton {{ background: {t['card_bg']}; color: {t['text_primary']};
-                border: 1px solid {t['border_color']}; border-radius: 12px; text-align: left;
-                padding: 6px 10px; font-size: 11px; font-weight: 600; }}
-                QPushButton:hover {{ border-color: {t['accent']}; }}""")
+                border: none; border-radius: 16px; text-align: left;
+                padding: 8px 12px; font-size: 11px; font-weight: 600; }}
+                QPushButton:hover {{ background: {_rgba(t['text_primary'], 0.11)}; }}""")
 
     def update_theme(self, theme):
         self.theme = self.robo.theme = theme

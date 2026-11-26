@@ -14,7 +14,7 @@ from PyQt6.QtGui import (
 from PyQt6.QtWidgets import QApplication, QLineEdit, QPlainTextEdit, QTextEdit
 
 from config import ConfigManager
-from styles import get_theme, THEMES
+from styles import get_theme, THEMES, _rgba
 from modules.pill_idle import IdlePillWidget
 from modules.media_widget import MediaWidget
 from modules.system_widget import SystemWidget
@@ -330,7 +330,7 @@ class DynamicIslandWindow(QWidget):
                 padding: 4px 10px; font-size: 11px; font-weight: 600;
             }}
             QPushButton:hover {{ background: {t['card_bg']}; color: {t['text_primary']}; }}
-            QPushButton:checked {{ background: {t['accent']}; color: {t['bg_color']}; }}
+            QPushButton:checked {{ background: {_rgba(t['accent'], 0.18)}; color: {t['accent']}; }}
         """
         for btn in self.nav_buttons.values():
             btn.setStyleSheet(nav)

@@ -20,20 +20,20 @@ THEMES = {
     "glass": {
         "name": "Glass (soft, default)",
         "glass": True,
-        "bg_color": "#16181d",
-        "bg_secondary": "#0FFFFFFF",
-        "border_color": "#1FFFFFFF",
-        "text_primary": "#eef0f4",
-        "text_secondary": "#9aa3b2",
-        "accent": "#8ab4ff",
-        "accent_secondary": "#c4a7ff",
-        "accent_glow": "rgba(138, 180, 255, 0.30)",
-        "danger": "#f59a9a",
-        "warning": "#f5c97a",
-        "success": "#7ee2a8",
-        "pill_gradient_start": "#1b1e25",
-        "pill_gradient_end": "#16181d",
-        "card_bg": "#12FFFFFF"
+        "bg_color": "#101216",
+        "bg_secondary": "#0DFFFFFF",
+        "border_color": "#14FFFFFF",
+        "text_primary": "#f2f4f8",
+        "text_secondary": "#8b93a3",
+        "accent": "#9db8ff",
+        "accent_secondary": "#c9b2ff",
+        "accent_glow": "rgba(157, 184, 255, 0.28)",
+        "danger": "#ff8f8f",
+        "warning": "#ffcf7d",
+        "success": "#86e8b0",
+        "pill_gradient_start": "#15171c",
+        "pill_gradient_end": "#101216",
+        "card_bg": "#0FFFFFFF"
     },
     "midnight": {
         "name": "Midnight (pure black)",
@@ -154,40 +154,50 @@ def _rgba(hex_color, alpha):
     return f"rgba({r}, {g}, {b}, {alpha})"
 
 
+def _hover(theme, alpha):
+    """A tint of the text colour: works on dark and light themes alike."""
+    return _rgba(theme["text_primary"], alpha)
+
+
 def badge_style(theme):
+    """Section title: quiet, small, no box (the page name is already in the top bar)."""
     return f"""
-        color: {theme['accent']};
-        font-size: 10px;
-        font-weight: 700;
-        letter-spacing: 1px;
-        background: {_rgba(theme['accent'], 0.12)};
-        padding: 2px 8px;
-        border-radius: 6px;
+        color: {theme['text_secondary']};
+        font-size: 11px;
+        font-weight: 600;
+        background: transparent;
+        padding: 0px 2px;
     """
+
+
+def card_style(theme, radius=14):
+    return f"background: {_hover(theme, 0.05)}; border: none; border-radius: {radius}px;"
 
 
 def small_button_style(theme):
     return f"""
         QPushButton {{
-            background: {theme['card_bg']};
+            background: {_hover(theme, 0.07)};
             color: {theme['text_primary']};
-            border: 1px solid {theme['border_color']};
-            border-radius: 6px;
+            border: none;
+            border-radius: 10px;
             font-size: 10px;
             font-weight: 600;
-            padding: 3px 8px;
+            padding: 5px 11px;
         }}
         QPushButton:hover {{
-            color: {theme['accent']};
-            border-color: {theme['accent']};
+            background: {_hover(theme, 0.13)};
+        }}
+        QPushButton:pressed {{
+            background: {_hover(theme, 0.18)};
         }}
         QPushButton:checked {{
             background: {theme['accent']};
             color: {theme['bg_color']};
-            border-color: {theme['accent']};
         }}
         QPushButton:disabled {{
             color: {theme['text_secondary']};
+            background: {_hover(theme, 0.04)};
         }}
     """
 
@@ -195,43 +205,47 @@ def small_button_style(theme):
 def list_style(theme):
     return f"""
         QListWidget {{
-            background: {theme['card_bg']};
+            background: {_hover(theme, 0.04)};
             color: {theme['text_primary']};
-            border: 1px solid {theme['border_color']};
-            border-radius: 8px;
-            font-size: 10px;
-            padding: 2px;
+            border: none;
+            border-radius: 14px;
+            font-size: 11px;
+            padding: 6px;
             outline: none;
         }}
         QListWidget::item {{
-            padding: 3px 4px;
-            border-radius: 4px;
+            padding: 5px 6px;
+            border-radius: 8px;
         }}
         QListWidget::item:selected {{
             background: {_rgba(theme['accent'], 0.18)};
             color: {theme['text_primary']};
         }}
         QListWidget::item:hover {{
-            background: {theme['bg_secondary']};
+            background: {_hover(theme, 0.06)};
         }}
         QListWidget::indicator {{
-            width: 12px; height: 12px; border-radius: 4px;
-            border: 1px solid {theme['text_secondary']}; background: transparent;
+            width: 13px; height: 13px; border-radius: 7px;
+            border: 1.5px solid {theme['text_secondary']}; background: transparent;
         }}
         QListWidget::indicator:checked {{
             background: {theme['accent']}; border-color: {theme['accent']};
         }}
+        QScrollBar:vertical {{ background: transparent; width: 6px; margin: 4px 0; }}
+        QScrollBar::handle:vertical {{ background: {_hover(theme, 0.18)}; border-radius: 3px; min-height: 24px; }}
+        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+        QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: none; }}
     """
 
 
 def input_style(theme):
     return f"""
-        background: {theme['card_bg']};
+        background: {_hover(theme, 0.06)};
         color: {theme['text_primary']};
-        border: 1px solid {theme['border_color']};
-        border-radius: 8px;
+        border: 1px solid transparent;
+        border-radius: 11px;
         font-size: 11px;
-        padding: 4px 6px;
+        padding: 6px 10px;
     """
 
 

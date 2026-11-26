@@ -40,15 +40,7 @@ class MediaWidget(QWidget):
         # Top Bar: Source badge & animated wave
         top_row = QHBoxLayout()
         self.source_label = QLabel(f"🎵 {self.media_info['source'].upper()}")
-        self.source_label.setStyleSheet(f"""
-            color: {self.theme['accent']};
-            font-size: 10px;
-            font-weight: 700;
-            letter-spacing: 1px;
-            background: rgba(0, 240, 255, 0.12);
-            padding: 2px 8px;
-            border-radius: 6px;
-        """)
+        self.source_label.setStyleSheet(f"color: {self.theme['text_secondary']}; font-size: 11px; font-weight: 600;")
         self.source_label.setFixedHeight(20)
         top_row.addWidget(self.source_label)
         top_row.addStretch()
@@ -68,13 +60,13 @@ class MediaWidget(QWidget):
 
         # Album Art Placeholder Box
         self.art_box = QLabel()
-        self.art_box.setFixedSize(54, 54)
+        self.art_box.setFixedSize(68, 68)
         self.art_box.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.art_box.setText("💿")
         self.art_box.setStyleSheet(f"""
             background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {self.theme['accent']}, stop:1 {self.theme['accent_secondary']});
-            border-radius: 12px;
-            font-size: 24px;
+            border-radius: 16px;
+            font-size: 28px;
         """)
         center_row.addWidget(self.art_box)
 
@@ -85,7 +77,7 @@ class MediaWidget(QWidget):
         self.title_label = QLabel(self.media_info["title"])
         self.title_label.setStyleSheet(f"""
             color: {self.theme['text_primary']};
-            font-size: 14px;
+            font-size: 16px;
             font-weight: 700;
         """)
         self.artist_label = QLabel(self.media_info["artist"])
@@ -118,7 +110,18 @@ class MediaWidget(QWidget):
                 border-radius: 2px;
             }}
         """)
-        layout.addWidget(self.progress_bar)
+        time_row = QHBoxLayout()
+        time_row.setSpacing(8)
+        self.pos_label = QLabel("")
+        self.dur_label = QLabel("")
+        for lbl in (self.pos_label, self.dur_label):
+            lbl.setStyleSheet(f"color: {self.theme['text_secondary']}; font-size: 9px;")
+            lbl.setFixedWidth(30)
+        self.dur_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        time_row.addWidget(self.pos_label)
+        time_row.addWidget(self.progress_bar, 1)
+        time_row.addWidget(self.dur_label)
+        layout.addLayout(time_row)
 
         # Controls Row
         ctrl_row = QHBoxLayout()
@@ -209,7 +212,7 @@ class MediaWidget(QWidget):
         p = QPainter(rounded)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         path = QPainterPath()
-        path.addRoundedRect(QRectF(0, 0, size, size), 12, 12)
+        path.addRoundedRect(QRectF(0, 0, size, size), 16, 16)
         p.setClipPath(path)
         p.drawPixmap(0, 0, pixmap.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
                                           Qt.TransformationMode.SmoothTransformation))
@@ -235,7 +238,7 @@ class MediaWidget(QWidget):
         self.title_label.setText(media_data.get("title", "Nothing playing")[:35] if has else "Nothing playing")
         self.artist_label.setText(media_data.get("artist", "")[:40] if has
                                   else "Play something in Spotify, a browser or any player")
-        self.source_label.setText(f"🎵 {media_data.get('source', 'Media').upper()}" if has else "🎵 MEDIA")
+        self.source_label.setText(f"🎵 {media_data.get('source', 'Media')}" if has else "")
 
         is_playing = media_data.get("is_playing", False)
         self.status_badge.setText("PLAYING" if is_playing else ("PAUSED" if has else ""))
@@ -245,19 +248,15 @@ class MediaWidget(QWidget):
         pos = media_data.get("position_sec", 0)
         pct = int((pos / dur) * 100) if dur > 0 else 0
         self.progress_bar.setValue(pct)
+        mmss = lambda sec: f"{int(sec) // 60}:{int(sec) % 60:02d}"
+        self.pos_label.setText(mmss(pos) if has else "")
+        self.dur_label.setText(mmss(dur) if has else "")
 
     def update_theme(self, theme):
         self.theme = theme
         # Re-apply styles
-        self.source_label.setStyleSheet(f"""
-            color: {self.theme['accent']};
-            font-size: 10px;
-            font-weight: 700;
-            background: rgba(0, 240, 255, 0.12);
-            padding: 2px 8px;
-            border-radius: 6px;
-        """)
-        self.title_label.setStyleSheet(f"color: {self.theme['text_primary']}; font-size: 14px; font-weight: 700;")
+        self.source_label.setStyleSheet(f"color: {self.theme['text_secondary']}; font-size: 11px; font-weight: 600;")
+        self.title_label.setStyleSheet(f"color: {self.theme['text_primary']}; font-size: 16px; font-weight: 700;")
         self.artist_label.setStyleSheet(f"color: {self.theme['text_secondary']}; font-size: 11px;")
         self.play_btn.setStyleSheet(f"""
             QPushButton {{

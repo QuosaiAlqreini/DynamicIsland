@@ -29,7 +29,7 @@ class KeysWidget(QWidget):
 
         head = QHBoxLayout()
         head.setSpacing(4)
-        self.badge = QLabel("⌨️ AUTOMATIONS")
+        self.badge = QLabel("Shortcuts")
         head.addWidget(self.badge)
         head.addStretch()
         self.btn_hs = QPushButton("✍️ Hotstrings")
@@ -65,25 +65,29 @@ class KeysWidget(QWidget):
         css = small_button_style(self.theme)
         for b in (self.btn_hs, self.btn_awake, self.btn_edit):
             b.setStyleSheet(css)
-        self.scroll.setStyleSheet("QScrollArea { background: transparent; }")
+        self.scroll.setStyleSheet(
+            "QScrollArea { background: transparent; border: none; }"
+            " QScrollBar:vertical { background: transparent; width: 6px; margin: 2px 0; }"
+            " QScrollBar::handle:vertical { background: rgba(255,255,255,0.18); border-radius: 3px; min-height: 24px; }"
+            " QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"
+            " QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }")
         self.grid_host.setStyleSheet("background: transparent;")
 
     def _macro_button_css(self):
         t = self.theme
         return f"""
             QPushButton {{
-                background: {t['card_bg']};
+                background: {_rgba(t['text_primary'], 0.05)};
                 color: {t['text_primary']};
-                border: 1px solid {t['border_color']};
-                border-radius: 8px;
-                padding: 4px 4px;
+                border: none;
+                border-radius: 12px;
+                padding: 5px 4px;
                 font-size: 10px;
                 font-weight: 600;
                 text-align: center;
             }}
             QPushButton:hover {{
-                border-color: {t['accent']};
-                background: {_rgba(t['accent'], 0.10)};
+                background: {_rgba(t['accent'], 0.16)};
             }}
         """
 

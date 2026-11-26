@@ -534,6 +534,20 @@
       ],
       "priority": 37,
       "passes": true
+    },
+    {
+      "id": "US-038",
+      "title": "Calmer, more polished visual design",
+      "description": "The UI felt 'meh': outlined boxes everywhere, loud ALL-CAPS badges, small media page.",
+      "acceptanceCriteria": [
+        "Shared style helpers: borderless soft cards, pill buttons, roomy lists/inputs, thin scrollbars",
+        "Section titles in sentence case without boxes",
+        "Deeper, calmer glass palette",
+        "Media: bigger cover, larger title, time labels, clean empty state",
+        "Selected tab: soft tint instead of a solid block"
+      ],
+      "priority": 38,
+      "passes": true
     }
   ]
 }

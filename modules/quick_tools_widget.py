@@ -8,7 +8,7 @@ from PyQt6.QtCore import Qt, pyqtSignal
 
 from config import ConfigManager
 from services.launcher import open_target
-from styles import small_button_style
+from styles import small_button_style, badge_style
 
 MAX_LAUNCHERS = 6
 
@@ -33,33 +33,13 @@ class QuickToolsWidget(QWidget):
 
         # Header
         header_row = QHBoxLayout()
-        badge = QLabel("🛠️ QUICK UTILITIES")
-        badge.setStyleSheet(f"""
-            color: {self.theme['accent']};
-            font-size: 10px;
-            font-weight: 700;
-            background: rgba(0, 240, 255, 0.12);
-            padding: 2px 8px;
-            border-radius: 6px;
-        """)
+        badge = QLabel("Quick tools")
+        badge.setStyleSheet(badge_style(self.theme))
         header_row.addWidget(badge)
         header_row.addStretch()
 
         dnd_btn = QPushButton("🌙 Focus Mode")
-        dnd_btn.setStyleSheet(f"""
-            QPushButton {{
-                background: {self.theme['card_bg']};
-                color: {self.theme['text_secondary']};
-                border: 1px solid {self.theme['border_color']};
-                border-radius: 6px;
-                font-size: 9px;
-                padding: 2px 6px;
-            }}
-            QPushButton:hover {{
-                color: {self.theme['text_primary']};
-                border-color: {self.theme['accent']};
-            }}
-        """)
+        dnd_btn.setStyleSheet(small_button_style(self.theme))
         header_row.addWidget(dnd_btn)
         layout.addLayout(header_row)
 
@@ -105,18 +85,16 @@ class QuickToolsWidget(QWidget):
 
         btn_style = f"""
             QPushButton {{
-                background: {self.theme['card_bg']};
+                background: rgba(255, 255, 255, 0.05);
                 color: {self.theme['text_primary']};
                 font-size: 11px;
                 font-weight: 600;
-                border: 1px solid {self.theme['border_color']};
-                border-radius: 8px;
-                padding: 8px 10px;
+                border: none;
+                border-radius: 14px;
+                padding: 10px 10px;
             }}
             QPushButton:hover {{
-                border-color: {self.theme['accent']};
-                color: {self.theme['accent']};
-                background: rgba(0, 240, 255, 0.1);
+                background: rgba(255, 255, 255, 0.11);
             }}
         """
 

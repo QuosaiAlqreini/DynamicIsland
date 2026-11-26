@@ -39,7 +39,7 @@ class FocusWidget(QWidget):
         tcol = QVBoxLayout()
         tcol.setSpacing(4)
         thead = QHBoxLayout()
-        self.timer_badge = QLabel("⏱️ FOCUS TIMER")
+        self.timer_badge = QLabel("Focus timer")
         thead.addWidget(self.timer_badge)
         thead.addStretch()
         tcol.addLayout(thead)
@@ -88,7 +88,7 @@ class FocusWidget(QWidget):
         bcol = QVBoxLayout()
         bcol.setSpacing(4)
         bhead = QHBoxLayout()
-        self.build_badge = QLabel("🔨 BUILDS & TASKS")
+        self.build_badge = QLabel("Builds")
         bhead.addWidget(self.build_badge)
         bhead.addStretch()
         bcol.addLayout(bhead)
@@ -125,7 +125,7 @@ class FocusWidget(QWidget):
 
     def _on_tick(self, remaining, total, running):
         self.time_label.setText(format_seconds(remaining))
-        self.timer_badge.setText(f"⏱️ {self.timer_service.label.upper()}" if remaining > 0 else "⏱️ FOCUS TIMER")
+        self.timer_badge.setText(self.timer_service.label if remaining > 0 else "Focus timer")
         active = remaining > 0
         self.btn_toggle.setEnabled(active)
         self.btn_stop.setEnabled(active)
