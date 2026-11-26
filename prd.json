@@ -520,6 +520,20 @@
       ],
       "priority": 36,
       "passes": true
+    },
+    {
+      "id": "US-037",
+      "title": "Cleaner UI: 6 named groups, page switches on top, filled Home",
+      "description": "12 tiny tab icons became 6 named groups (Home, Robo, Media, Shelf, Day, More); pages of a group switch at the top; the top bar keeps only search, settings, close.",
+      "acceptanceCriteria": [
+        "Bottom bar: at most 6 groups, always with names; Ctrl+1..6 open groups",
+        "Group pages (e.g. Today · Tasks · Focus) switch at the top; each group remembers its last page",
+        "Old tab shortcuts / open_tab(...) still land on the right page and group",
+        "Home tiles filled the moment Home opens",
+        "Media empty state not Windows-specific; Tools launchers and RAM tip work on Linux; colour picker moved to Tools"
+      ],
+      "priority": 37,
+      "passes": true
     }
   ]
 }

@@ -405,8 +405,10 @@ def test_new_tabs_and_wheel_paging(qapp):
     w = _island()
     w.config.set("tabs_visible", ["media", "tasks", "day"])
     w.apply_customization()
-    assert w.nav_order[1:] == [TAB_TASKS, TAB_DAY]
+    assert w.nav_order[1:] == [TAB_DAY, TAB_TASKS]        # one Day group: Today, then Tasks
     w._switch_tab(w.nav_order[0], save=False)
+    w._cycle_tab(1)
+    assert w.stack.currentIndex() == TAB_DAY
     w._cycle_tab(1)
     assert w.stack.currentIndex() == TAB_TASKS
     w.config.set("tabs_visible", ["media", "shelf", "tasks", "notes", "focus", "day", "keys", "ai", "system", "tools"])
@@ -580,8 +582,8 @@ def test_notch_is_roomier_and_tabs_show_names(qapp):
     w.apply_customization()
     from island_window import TAB_TASKS
     w._switch_tab(TAB_TASKS, save=False)
-    assert "Tasks" in w.nav_buttons[TAB_TASKS].text()        # open tab shows its name
-    assert w.nav_buttons[w.nav_order[0]].text().strip() == "🎵"   # others stay as icons
+    assert w.nav_buttons["day"].isChecked() and "Day" in w.nav_buttons["day"].text()
+    assert all(len(b.text()) > 2 for b in w.nav_buttons.values())    # every group has a name
 
 
 _APPBAR_PROBE = r"""
@@ -883,7 +885,8 @@ def test_rebuilding_tabs_leaves_no_stray_buttons(qapp):
     visible = [b for b in w.expanded_container.findChildren(QPushButton) if b.isVisible()]
     assert all(b.width() < 300 for b in visible), [(b.text(), b.width()) for b in visible if b.width() >= 300]
     nav = [b for b in visible if b.parentWidget() is w.expanded_container]
-    assert len(nav) <= len(w.nav_order) + len(w.tool_buttons)   # tab buttons + toolbar, no leftovers
+    shown_segments = [b for b in w.seg_buttons.values() if b.isVisible()]
+    assert len(nav) <= len(w.nav_buttons) + len(w.tool_buttons) + len(shown_segments)   # no leftovers
     c = w._body.center()
     assert w.childAt(int(c.x()), int(c.y())) is not None
     assert not isinstance(w.childAt(int(c.x()), int(c.y())), QPushButton) or w.childAt(int(c.x()), int(c.y())).width() < 300
@@ -1404,3 +1407,43 @@ def test_remote_commands_reach_the_running_island(qapp):
     server.close()
     assert got == [b"command_bar"]
     assert app_module.send_to_running_island(["x"]) is False
+
+
+
+def test_grouped_navigation(qapp):
+    """12 pages, 6 named groups; a group's pages switch at the top; groups remember their page."""
+    from PyQt6.QtWidgets import QApplication
+    from island_window import TAB_DAY, TAB_TASKS, TAB_FOCUS, TAB_NOTES, TAB_SHELF, TAB_HOME
+    from modules.tab_registry import DEFAULT_TABS
+    from config import ConfigManager
+    ConfigManager().set("last_in_group", {})
+    w = _island()
+    w.config.set("tabs_visible", list(DEFAULT_TABS))
+    w.apply_customization()
+    assert list(w.nav_buttons) == ["home", "agents", "media", "shelf", "day", "more"]
+    w.show()
+    w.summoned = True
+    w.expand()
+    _settle(qapp, 0.6)
+    w.nav_buttons["day"].click()
+    assert w.stack.currentIndex() == TAB_DAY
+    segs = [b.text() for i, b in w.seg_buttons.items() if not b.isHidden()]
+    assert segs == ["Today", "Tasks", "Focus"]
+    w.seg_buttons[TAB_FOCUS].click()
+    assert w.stack.currentIndex() == TAB_FOCUS and w.nav_buttons["day"].isChecked()
+    w.nav_buttons["shelf"].click()
+    assert w.stack.currentIndex() == TAB_SHELF
+    assert [b.text() for b in w.seg_buttons.values() if not b.isHidden()] == ["Files && clipboard", "Notes"]
+    w.nav_buttons["day"].click()
+    assert w.stack.currentIndex() == TAB_FOCUS                  # back to where you were in Day
+    w.open_tab(TAB_NOTES)                                       # old shortcuts still land right
+    assert w.nav_buttons["shelf"].isChecked() and w.seg_buttons[TAB_NOTES].isChecked()
+    w.nav_buttons["home"].click()
+    assert not any(not b.isHidden() for b in w.seg_buttons.values())   # single page: no switches
+    w._shortcut_tab(5)                                          # Ctrl+5 = 5th group (Day)
+    assert w.nav_buttons["day"].isChecked()
+    # Home tiles are filled as soon as Home opens
+    w._switch_tab(TAB_HOME, save=False)
+    _settle(qapp, 0.05)
+    assert all(b.text().strip() for b in w.home_widget.tiles.values())
+    w.collapse()

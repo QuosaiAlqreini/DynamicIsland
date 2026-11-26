@@ -82,6 +82,10 @@ class HomeWidget(QWidget):
         self.theme = self.robo.theme = theme
         self._apply_styles()
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.refresh()                 # filled the moment it opens (the timer is 1 s)
+
     def refresh(self):
         if not self.isVisible():
             return

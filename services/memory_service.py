@@ -89,7 +89,9 @@ def tips(result, eco_on=False):
     if result.get("percent", 0) > 80:
         out.append("RAM is almost full: Windows will slow down. Restarting the laptop also frees memory "
                    "that leaky apps never gave back.")
-    out.append("Stop apps from starting with Windows: Settings › Apps › Startup.")
+    import sys
+    out.append("Stop apps from starting with Windows: Settings › Apps › Startup." if sys.platform == "win32"
+               else "Stop apps from starting at login: your desktop's Startup Applications settings.")
     if not eco_on:
         out.append("Eco mode makes this island lighter (no blur, lyrics, weather or build watching).")
     seen, unique = set(), []

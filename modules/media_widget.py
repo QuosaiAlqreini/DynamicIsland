@@ -16,11 +16,11 @@ class MediaWidget(QWidget):
         super().__init__(parent)
         self.theme = theme
         self.media_info = {
-            "title": "No Media Playing",
-            "artist": "Windows Media System",
+            "title": "Nothing playing",
+            "artist": "Play something in Spotify, a browser or any player",
             "is_playing": False,
             "has_media": False,
-            "source": "Windows",
+            "source": "Media",
             "position_sec": 0,
             "duration_sec": 180
         }
@@ -53,7 +53,7 @@ class MediaWidget(QWidget):
         top_row.addWidget(self.source_label)
         top_row.addStretch()
 
-        self.status_badge = QLabel("PAUSED" if not self.media_info["is_playing"] else "PLAYING")
+        self.status_badge = QLabel("PLAYING" if self.media_info["is_playing"] else "")
         self.status_badge.setStyleSheet(f"""
             color: {self.theme['text_secondary']};
             font-size: 9px;
@@ -231,12 +231,14 @@ class MediaWidget(QWidget):
 
     def update_media(self, media_data):
         self.media_info = media_data
-        self.title_label.setText(media_data.get("title", "No Media Playing")[:35])
-        self.artist_label.setText(media_data.get("artist", "")[:40])
-        self.source_label.setText(f"🎵 {media_data.get('source', 'WINDOWS').upper()}")
-        
+        has = media_data.get("has_media", False)
+        self.title_label.setText(media_data.get("title", "Nothing playing")[:35] if has else "Nothing playing")
+        self.artist_label.setText(media_data.get("artist", "")[:40] if has
+                                  else "Play something in Spotify, a browser or any player")
+        self.source_label.setText(f"🎵 {media_data.get('source', 'Media').upper()}" if has else "🎵 MEDIA")
+
         is_playing = media_data.get("is_playing", False)
-        self.status_badge.setText("PLAYING" if is_playing else "PAUSED")
+        self.status_badge.setText("PLAYING" if is_playing else ("PAUSED" if has else ""))
         self.play_btn.setText("⏸" if is_playing else "▶")
 
         dur = media_data.get("duration_sec", 180)

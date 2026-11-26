@@ -188,3 +188,12 @@ Started: 2026-10-31 16:50
 - Real X11 behaviour is checked by tests/linux_x11_probe.py under xvfb-run + openbox (needs a WM
   for _NET_ACTIVE_WINDOW / fullscreen state).
 - Don't ship *.spec files: PyInstaller writes one per build (now ignored).
+
+## US-037 - Cleaner UI (grouped navigation)
+- tab_registry.TAB_GROUPS + visible_groups(): groups ordered by first visible page (Customize
+  order), pages inside a group in the group's own order. Stack indices unchanged.
+- nav_buttons is now keyed by group; seg_buttons by page index; _last_in_group persisted.
+- QPushButton text treats "&" as a mnemonic: write "&&" for a literal ampersand.
+- HomeWidget.refresh skipped while hidden and ran on a 1 s timer -> empty tiles on open;
+  refresh in showEvent.
+- Check visibility of child buttons with isHidden() in tests (isVisible needs a shown window).

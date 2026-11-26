@@ -15,6 +15,7 @@ MAX_LAUNCHERS = 6
 class QuickToolsWidget(QWidget):
     volume_changed = pyqtSignal(int)
     open_tab_requested = pyqtSignal(int)
+    pick_color_requested = pyqtSignal()
 
     def __init__(self, theme, parent=None):
         super().__init__(parent)
@@ -139,6 +140,12 @@ class QuickToolsWidget(QWidget):
         calc_btn.clicked.connect(self._launch_calc)
         btn_row.addWidget(calc_btn)
 
+        color_btn = QPushButton("🎨 Colour")
+        color_btn.setToolTip("Pick a colour anywhere on the screen")
+        color_btn.setStyleSheet(btn_style)
+        color_btn.clicked.connect(self.pick_color_requested)
+        btn_row.addWidget(color_btn)
+
         layout.addLayout(btn_row)
 
         # Pinned launchers: one click to any app, folder, file or URL
@@ -248,29 +255,44 @@ class QuickToolsWidget(QWidget):
         self.vol_icon.setText("🔇" if val == 0 else ("🔉" if val < 50 else "🔊"))
         self.volume_changed.emit(val)
 
-    def _launch_snipping(self):
+    # Windows command, then Linux programs to try in order (first one installed wins)
+    APPS = {
+        "snip": ("ms-screenclip:", ["gnome-screenshot -i", "spectacle -r", "flameshot gui", "xfce4-screenshooter -r"]),
+        "terminal": ("wt", ["x-terminal-emulator", "gnome-terminal", "konsole", "xfce4-terminal", "xterm"]),
+        "taskmgr": ("taskmgr", ["gnome-system-monitor", "plasma-systemmonitor", "ksysguard", "xfce4-taskmanager"]),
+        "calc": ("calc", ["gnome-calculator", "kcalc", "galculator", "mate-calc"]),
+    }
+
+    def _launch(self, what):
+        import shutil
+        import subprocess
+        import sys
+        win, linux = self.APPS[what]
         try:
-            os.system("start ms-screenclip:")
-        except Exception:
-            pass
+            if sys.platform == "win32":
+                os.startfile(win) if ":" in win else subprocess.Popen(win, shell=False)
+                return True
+            for cmd in linux:
+                parts = cmd.split()
+                if shutil.which(parts[0]):
+                    subprocess.Popen(parts, start_new_session=True)
+                    return True
+        except Exception as e:
+            print(f"[tools] could not start {what}: {e}")
+        return False
+
+    def _launch_snipping(self):
+        self._launch("snip")
 
     def _launch_terminal(self):
-        try:
-            os.system("start powershell")
-        except Exception:
-            pass
+        if not self._launch("terminal") and os.name == "nt":
+            os.startfile("powershell")
 
     def _launch_task_manager(self):
-        try:
-            os.system("start taskmgr")
-        except Exception:
-            pass
+        self._launch("taskmgr")
 
     def _launch_calc(self):
-        try:
-            os.system("start calc")
-        except Exception:
-            pass
+        self._launch("calc")
 
     def update_theme(self, theme):
         self.theme = theme

@@ -41,11 +41,11 @@ class MediaService(QObject):
         self.is_playing = False
         self.demo_index = 0
         self.current_media = {
-            "title": "No Media Playing",
-            "artist": "Windows Media System",
+            "title": "Nothing playing",
+            "artist": "Play something in Spotify, a browser or any player",
             "is_playing": False,
             "has_media": False,
-            "source": "Windows",
+            "source": "Media",
             "position_sec": 0,
             "duration_sec": 180
         }
@@ -75,7 +75,10 @@ class MediaService(QObject):
                 result = f.result()
             except Exception:
                 result = None
-            self._native_done.emit(kind, result)
+            try:
+                self._native_done.emit(kind, result)
+            except RuntimeError:
+                pass                     # the app closed while the player was answering
         future.add_done_callback(done)
 
     def _on_native_done(self, kind, result):

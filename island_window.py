@@ -32,7 +32,7 @@ from modules.keys_widget import KeysWidget
 from modules.automation_dialog import AutomationDialog
 from modules.info_widget import InfoWidget
 from modules.customize_dialog import CustomizeDialog
-from modules.tab_registry import TAB_REGISTRY, DEFAULT_TABS
+from modules.tab_registry import TAB_REGISTRY, DEFAULT_TABS, visible_groups
 from services.info_service import InfoService
 from services.tasks_service import TasksService
 from services.day_service import DayService
@@ -93,7 +93,6 @@ NOTCH_EXTRA = (50, 0, 2 * 14 + 8, 10)   # the notch needs width for its curved s
 NOTCH_HEIGHTS = {"compact": 24, "comfortable": 28, "roomy": 32}
 STRIP_HEIGHT = 5        # the resting "strip" when the island is tucked away
 
-MAX_LABELED_TABS = 8          # more visible tabs than this -> icon-only nav buttons
 AUTOHIDE_DELAY_S = 0.7        # cursor away this long -> tuck the island back up
 CLICK_MOVE_THRESHOLD = 4
 
@@ -282,40 +281,40 @@ class DynamicIslandWindow(QWidget):
         self.home_widget.open_settings.connect(self.open_customize)
         self.home_widget.robo_dropped.connect(self._robo_dropped)
 
-        # Small toolbar: home, quick add | volume, settings, close
+        # Top bar: switches between the pages of the open group (e.g. Today · Tasks · Focus)
+        # on the left; search, settings and close on the right
         bar = QHBoxLayout()
-        bar.setContentsMargins(12, 4, 12, 0)
-        bar.setSpacing(2)
+        bar.setContentsMargins(12, 6, 10, 0)
+        bar.setSpacing(4)
+        self.seg_row = QHBoxLayout()
+        self.seg_row.setSpacing(3)
+        bar.addLayout(self.seg_row)
+        bar.addStretch()
         self.tool_buttons = []
-        for text, tip, slot, side in (
-                ("🏠", "Home", lambda: self._switch_tab(TAB_HOME), "l"),
-                ("＋", "Add a task or reminder", lambda: self.open_tab_by_key("tasks"), "l"),
-                ("🔎", "Command bar", lambda: self.toggle_command_bar(), "l"),
-                ("🎨", "Pick a colour from the screen", lambda: self.pick_color(), "l"),
-                ("🔊", "Mute / unmute", lambda: self.volume_service.toggle_mute(), "r"),
-                ("⚙", "Settings: look, tabs, shortcuts, everything", lambda: self.open_customize(), "r"),
-                ("✕", "Close (Esc)", lambda: self.collapse(), "r")):
+        for text, tip, slot in (
+                ("🔎", "Search & commands (Alt+Space)", lambda: self.toggle_command_bar()),
+                ("⚙", "Settings", lambda: self.open_customize()),
+                ("✕", "Close (Esc)", lambda: self.collapse())):
             b = QPushButton(text)
             b.setToolTip(tip)
-            b.setFixedSize(24, 20)
+            b.setFixedSize(26, 22)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.clicked.connect(slot)
-            if side == "r" and not any(x.property("side") == "r" for x in self.tool_buttons):
-                bar.addStretch()
-            b.setProperty("side", side)
             bar.addWidget(b)
             self.tool_buttons.append(b)
+        self.seg_buttons = {}
         self._style_toolbar()
         self.exp_layout.addLayout(bar)
         self.exp_layout.addWidget(self.stack)
 
-        # Navigation Bar (which tabs, and their order, come from Customize Island)
+        # Bottom bar: up to 6 named groups (which pages, and their order, come from Settings)
         self.nav_row = QHBoxLayout()
-        self.nav_row.setContentsMargins(10, 0, 10, 6)
-        self.nav_row.setSpacing(5)
+        self.nav_row.setContentsMargins(10, 0, 10, 8)
+        self.nav_row.setSpacing(4)
         self.nav_row.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.nav_buttons = {}
         self.nav_order = []
+        self._last_in_group = dict(self.config.get("last_in_group", {}) or {})
         self._rebuild_nav()
         self.exp_layout.addLayout(self.nav_row)
 
@@ -323,73 +322,94 @@ class DynamicIslandWindow(QWidget):
         self.expanded_container.hide()
 
     def _style_nav(self):
-        css = f"""
+        t = self.theme
+        nav = f"""
             QPushButton {{
-                background: {self.theme['card_bg']};
-                color: {self.theme['text_secondary']};
-                border: 1px solid {self.theme['border_color']};
-                border-radius: 11px;
-                padding: {'3px 6px' if getattr(self, '_nav_icon_only', False) else '3px 6px'};
-                font-size: {'14px' if getattr(self, '_nav_icon_only', False) else '10px'};
-                font-weight: 600;
+                background: transparent; color: {t['text_secondary']};
+                border: none; border-radius: 12px;
+                padding: 4px 10px; font-size: 11px; font-weight: 600;
             }}
-            QPushButton:hover {{
-                color: {self.theme['text_primary']};
-                border-color: {self.theme['accent']};
-            }}
-            QPushButton:checked {{
-                background: {self.theme['accent']};
-                color: {self.theme['bg_color']};
-                border-color: {self.theme['accent']};
-            }}
+            QPushButton:hover {{ background: {t['card_bg']}; color: {t['text_primary']}; }}
+            QPushButton:checked {{ background: {t['accent']}; color: {t['bg_color']}; }}
         """
         for btn in self.nav_buttons.values():
-            btn.setStyleSheet(css)
+            btn.setStyleSheet(nav)
+        seg = f"""
+            QPushButton {{
+                background: transparent; color: {t['text_secondary']};
+                border: 1px solid transparent; border-radius: 10px;
+                padding: 2px 10px; font-size: 10px; font-weight: 600;
+            }}
+            QPushButton:hover {{ color: {t['text_primary']}; }}
+            QPushButton:checked {{ background: {t['card_bg']}; color: {t['text_primary']};
+                                   border-color: {t['border_color']}; }}
+        """
+        for btn in self.seg_buttons.values():
+            btn.setStyleSheet(seg)
+
+    @staticmethod
+    def _drop_widget(w):
+        w.hide()                # gone right away, not only at the next event-loop turn
+        w.setParent(None)
+        w.deleteLater()
 
     def _rebuild_nav(self):
-        while self.nav_row.count():
-            item = self.nav_row.takeAt(0)
-            if item.widget():
-                _old = item.widget()
-                _old.hide()            # gone right away, not only at the next event-loop turn
-                _old.setParent(None)
-                _old.deleteLater()
+        for row in (self.nav_row, self.seg_row):
+            while row.count():
+                item = row.takeAt(0)
+                if item.widget():
+                    self._drop_widget(item.widget())
         keys = [k for k in self.config.get("tabs_visible", DEFAULT_TABS) if k in TAB_REGISTRY]
         keys = keys or list(DEFAULT_TABS)
-        icon_only = self._nav_icon_only = len(keys) > MAX_LABELED_TABS
-        self.nav_row.setSpacing(3 if len(keys) > 9 else 5)
-        self.nav_buttons = {}
-        self.nav_order = []
-        for pos, key in enumerate(keys, start=1):
-            icon, label, tip = TAB_REGISTRY[key]
-            index = TAB_KEY_TO_INDEX[key]
-            btn = QPushButton(icon if icon_only else f"{icon} {label}")
-            btn.setProperty("nav_icon", icon)
-            btn.setProperty("nav_label", label)
+        self.nav_buttons, self.seg_buttons = {}, {}
+        self.nav_order, self._group_pages, self._page_group = [], {}, {}
+        for pos, (group, icon, name, pages) in enumerate(visible_groups(keys), start=1):
+            indices = [TAB_KEY_TO_INDEX[k] for k, _label in pages]
+            self._group_pages[group] = indices
+            self.nav_order += indices
+            for i in indices:
+                self._page_group[i] = group
+            btn = QPushButton(f"{icon} {name}")
             btn.setCheckable(True)
-            btn.setToolTip(f"{label}: {tip}" + (f"  (Ctrl+{pos})" if pos <= 9 else ""))
+            names = " · ".join(label for _k, label in pages)
+            btn.setToolTip(names + (f"  (Ctrl+{pos})" if pos <= 9 else ""))
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.clicked.connect(lambda _, i=index: self._switch_tab(i))
+            btn.clicked.connect(lambda _, g=group: self._open_group(g))
             self.nav_row.addWidget(btn)
-            self.nav_buttons[index] = btn
-            self.nav_order.append(index)
+            self.nav_buttons[group] = btn
+            if len(pages) > 1:
+                for (key, label), i in zip(pages, indices):
+                    sb = QPushButton(label.replace("&", "&&"), self.expanded_container)
+                    sb.setCheckable(True)
+                    sb.setCursor(Qt.CursorShape.PointingHandCursor)
+                    sb.setToolTip(TAB_REGISTRY[key][2])
+                    sb.clicked.connect(lambda _, i=i: self._switch_tab(i))
+                    sb.hide()
+                    self.seg_row.addWidget(sb)
+                    self.seg_buttons[i] = sb
         self._style_nav()
         current = self.stack.currentIndex()
-        if current not in self.nav_order:
-            self._switch_tab(self.nav_order[0], save=False)
-        else:
-            self._switch_tab(current, save=False)
+        self._switch_tab(current if current in self.nav_order else self.nav_order[0], save=False)
+
+    def _open_group(self, group):
+        pages = self._group_pages.get(group, [])
+        last = self._last_in_group.get(group)
+        self._switch_tab(last if last in pages else pages[0])
 
     def _switch_tab(self, index, save=True):
         self.stack.setCurrentIndex(index)
-        for i, btn in self.nav_buttons.items():
-            btn.setChecked(i == index)
-            if getattr(self, "_nav_icon_only", False):
-                # Icons only (many tabs): the open tab also shows its name
-                icon, label = btn.property("nav_icon"), btn.property("nav_label")
-                btn.setText(f"{icon} {label}" if i == index else icon)
-        if save and self.config.get("remember_last_tab", True):
-            self.config.set("last_tab", index)
+        group = self._page_group.get(index)
+        for g, btn in self.nav_buttons.items():
+            btn.setChecked(g == group)
+        for i, sb in self.seg_buttons.items():
+            sb.setVisible(self._page_group.get(i) == group)
+            sb.setChecked(i == index)
+        if group:
+            self._last_in_group[group] = index
+        if save:
+            self.config.set("last_in_group", self._last_in_group)
+            if self.config.get("remember_last_tab", True):
+                self.config.set("last_tab", index)
         self._sync_memory_watch()
 
     def _sync_memory_watch(self):
@@ -633,9 +653,10 @@ class DynamicIslandWindow(QWidget):
             sc.activated.connect(lambda s=step: self._cycle_tab(s))
 
     def _shortcut_tab(self, pos):
-        if pos <= len(self.nav_order):
+        groups = list(self.nav_buttons)
+        if pos <= len(groups):
             self.expand()
-            self._switch_tab(self.nav_order[pos - 1])
+            self._open_group(groups[pos - 1])
 
     def _cycle_tab(self, step):
         cur = self.stack.currentIndex()
@@ -676,6 +697,7 @@ class DynamicIslandWindow(QWidget):
         self.build_service.jobs_changed.connect(self._on_build_jobs)
         self.build_service.job_finished.connect(self._on_build_finished)
         self.tools_widget.open_tab_requested.connect(self._switch_tab)
+        self.tools_widget.pick_color_requested.connect(self.pick_color)
 
         # Lyrics + real volume
         self.media_service.media_updated.connect(self.lyrics_service.update_media)
@@ -941,7 +963,7 @@ class DynamicIslandWindow(QWidget):
     def _style_toolbar(self):
         t = self.theme
         for b in getattr(self, "tool_buttons", []):
-            b.setStyleSheet(f"""QPushButton {{ background: transparent; border: none; border-radius: 6px;
+            b.setStyleSheet(f"""QPushButton {{ background: transparent; border: none; border-radius: 11px;
                 color: {t['text_secondary']}; font-size: 12px; }}
                 QPushButton:hover {{ background: {t['card_bg']}; color: {t['text_primary']}; }}""")
         if hasattr(self, "prompt_label"):
