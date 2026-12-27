@@ -22,6 +22,7 @@ CANVAS_W, CANVAS_H = 720, 580
 WIDTH, SIDE, NAV_TOP, NAV_H, GAP, BOTTOM = 610, 20, 9, 36, 12, 20
 RADIUS = 30.0
 BUBBLE, BUBBLE_GAP = 40, 8
+FLOAT, LOWEST = 8, 100  # usual distance from the edge of the screen, and how far the mouse can drag it
 
 
 class Spring:
@@ -58,7 +59,7 @@ class DynamicIslandWindow(QWidget):
         self.alert = self.volume = None
         self.volume_until = 0.0
         self.snapshot, self._after = None, []
-        self.drag = None
+        self.drag = self.drag_offset = None
         self.last_open = 0.0
         self.line = compact.content(hub)
         self.fade = 1.0
@@ -137,6 +138,13 @@ class DynamicIslandWindow(QWidget):
     def at_bottom(self):
         return self.config.get("position") == "bottom"
 
+    @property
+    def offset(self):
+        """Distance between the island and its edge of the screen."""
+        if self.drag_offset is not None:
+            return self.drag_offset
+        return 0 if self.notch else max(0, int(self.config.get("anchor_top_offset")))
+
     def target_screen(self):
         name = self.config.get("monitor")
         return next((s for s in QGuiApplication.screens() if s.name() == name), QGuiApplication.primaryScreen())
@@ -148,13 +156,19 @@ class DynamicIslandWindow(QWidget):
         g = screen.geometry()
         room = max(0, (g.width() - WIDTH) // 2 - 12)
         x = g.center().x() - CANVAS_W // 2 + max(-room, min(room, int(self.config.get("x_offset"))))
-        y = screen.availableGeometry().bottom() + 1 - CANVAS_H if self.at_bottom else g.top()
-        self.move(x, y)
+        self.move(x, self._window_y(screen))
         self.update()
+
+    def _window_y(self, screen):
+        """The canvas moves for any distance beyond the usual one, so a tall panel still fits in it."""
+        extra = max(0, self.offset - FLOAT)
+        if self.at_bottom:
+            return screen.availableGeometry().bottom() + 1 - CANVAS_H - extra
+        return screen.geometry().top() + extra
 
     def island_rect(self):
         w, h = max(0.0, self.w.value), max(0.0, self.h.value)
-        margin = 0 if self.notch else int(self.config.get("anchor_top_offset"))
+        margin = min(FLOAT, self.offset)
         y = CANVAS_H - margin - h if self.at_bottom else margin
         return QRectF((CANVAS_W - w) / 2, y, w, h)
 
@@ -578,16 +592,19 @@ class DynamicIslandWindow(QWidget):
                 return self.open_module(b["module"])
         if e.button() == Qt.MouseButton.LeftButton and self.island_rect().contains(e.position()):
             self.hover_timer.stop()
-            self.drag = (e.globalPosition().toPoint(), self.pos(), False)
+            self.drag = (e.globalPosition().toPoint(), self.pos(), False, self.offset)
 
     def mouseMoveEvent(self, e):
         if not self.drag:
             return
-        start, origin, moved = self.drag
-        dx = e.globalPosition().toPoint().x() - start.x()
-        if moved or abs(dx) > 6:
-            self.drag = (start, origin, True)
-            self.move(origin.x() + dx, self.y())
+        start, origin, moved, offset = self.drag
+        d = e.globalPosition().toPoint() - start
+        if moved or d.manhattanLength() > 6:
+            self.drag = (start, origin, True, offset)
+            top = offset + (-d.y() if self.at_bottom else d.y())
+            self.drag_offset = 0 if top < 4 or (self.notch and top < 16) else min(max(LOWEST, offset), top)
+            self.move(origin.x() + d.x(), self._window_y(self.target_screen()))
+            self.update()
 
     def mouseReleaseEvent(self, e):
         if not self.drag:
@@ -596,6 +613,10 @@ class DynamicIslandWindow(QWidget):
         if moved:
             offset = self.x() + CANVAS_W // 2 - self.target_screen().geometry().center().x()
             self.config.set("x_offset", 0 if abs(offset) < 60 else offset)
+            top, self.drag_offset = self.drag_offset, None
+            if top or not self.notch:  # a notch stays one until it is pulled down
+                self.config.set("notch_mode", False)
+                self.config.set("anchor_top_offset", top)
             self.place()
         elif not self.is_expanded:
             alert = self.alert
@@ -649,12 +670,17 @@ class DynamicIslandWindow(QWidget):
         add(tr("Focus mode"), "moon", lambda: self.hub.alerts.set_focus_mode(not self.config.get("focus_mode")),
             bool(self.config.get("focus_mode")))
         add(tr("Hide the Windows taskbar"), "dock", self._toggle_taskbar, self.hub.taskbar.is_autohide_enabled())
-        if self.config.get("x_offset"):
-            add(tr("Move back to the center"), "sync", lambda: (self.config.set("x_offset", 0), self.place()))
+        if self.config.get("x_offset") or self.offset > FLOAT:
+            add(tr("Move back to the center"), "sync", self._recenter)
         menu.addSeparator()
         add(tr("Show the island") if self.tucked else tr("Hide the island"), "minus", self.toggle)
         add(tr("Settings"), "settings", lambda: self.hub.settings_requested.emit(""))
         add(tr("Quit"), "close", QApplication.quit)
+
+    def _recenter(self):
+        self.config.set("x_offset", 0)
+        self.config.set("anchor_top_offset", min(FLOAT, self.config.get("anchor_top_offset")))
+        self.place()
 
     def _toggle_taskbar(self):
         self.hub.taskbar.set_autohide(not self.hub.taskbar.is_autohide_enabled())

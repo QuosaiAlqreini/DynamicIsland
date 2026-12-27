@@ -51,3 +51,9 @@ Started: 2026-10-31 16:50
   - Painted text needs `LEFT` or `RIGHT` from `ui/widgets.py`, because Qt flips a plain left alignment for Arabic.
   - Raising `APP_VERSION` on main is what offers people an update.
 ---
+
+## 2026-12-27 - US-020
+- **Implemented:** dragging the island up and down, which the redesign had dropped, and a lock so that only one copy runs.
+- **Learnings for future iterations:**
+  - `anchor_top_offset` is the distance from the edge. Up to 8 px it is inside the canvas; beyond that the window itself moves.
+---

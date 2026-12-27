@@ -256,6 +256,19 @@
       "priority": 19,
       "passes": true,
       "notes": "Checked with tests/ and tools/preview.py on Linux. Translations have not been read by native speakers."
+    },
+    {
+      "id": "US-020",
+      "title": "Drag the island up and down",
+      "description": "Bring back dragging the island up and down, and run one copy at a time.",
+      "acceptanceCriteria": [
+        "The island follows the mouse up and down and keeps its place",
+        "It sticks to the top edge",
+        "A second copy closes itself"
+      ],
+      "priority": 20,
+      "passes": true,
+      "notes": "Checked with tests/ on Linux."
     }
   ]
 }

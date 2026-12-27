@@ -2,12 +2,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PyQt6.QtCore import QRectF, Qt
+from PyQt6.QtCore import QLockFile, QRectF, Qt
 from PyQt6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPixmap
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 import i18n
-from config import ConfigManager
+from config import CONFIG_DIR, ConfigManager
 from hub import Hub
 from island_window import DynamicIslandWindow
 from services import tasks
@@ -36,8 +36,19 @@ def app_icon():
     return QIcon(pm)
 
 
+def only_copy():
+    """A lock held while the island runs, or None when another copy already holds it."""
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    lock = QLockFile(str(CONFIG_DIR / "island.lock"))
+    lock.setStaleLockTime(0)  # it is ours for as long as we run; a crashed copy's lock is still taken over
+    if not lock.tryLock(3000) and lock.error() == QLockFile.LockError.LockFailedError:
+        return None
+    return lock
+
+
 class App:
-    def __init__(self):
+    def __init__(self, lock=None):
+        self.lock = lock
         self.qt = QApplication(sys.argv)
         self.qt.setApplicationName("Dynamic Island for Windows")
         self.qt.setWindowIcon(app_icon())
@@ -111,9 +122,14 @@ class App:
         code = self.qt.exec()
         if self.restarting:  # only now, so that the shortcuts and the port are free again
             self.tray.hide()
+            if self.lock:
+                self.lock.unlock()
             subprocess.Popen([sys.executable, str(Path(__file__).resolve())], cwd=Path(__file__).resolve().parent)
         return code
 
 
 if __name__ == "__main__":
-    sys.exit(App().run())
+    running = only_copy()
+    if running is None:
+        sys.exit("Dynamic Island is already running. Close it first: right-click it and choose Quit.")
+    sys.exit(App(running).run())

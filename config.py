@@ -3,7 +3,7 @@ import json
 import os
 from pathlib import Path
 
-APP_VERSION = "2.1.0"  # raising this on the main branch is what offers people an update
+APP_VERSION = "2.1.1"  # raising this on the main branch is what offers people an update
 CONFIG_DIR = Path.home() / ".dynamic_island"
 CONFIG_FILE = CONFIG_DIR / "config.json"
 
