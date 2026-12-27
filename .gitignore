@@ -11,3 +11,5 @@ ENV/
 *.swp
 .DS_Store
 .dynamic_island/
+.pytest_cache/
+preview/

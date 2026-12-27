@@ -4,7 +4,8 @@
   "description": "Dynamic Island for Windows with Native Media, System Monitor, AI Companion Hub with Screen Vision, Account Settings, and Taskbar MacBook Styler",
   "qualityChecks": {
     "syntaxCheck": "python -m py_compile app.py",
-    "smokeTest": "python -c \"import app\""
+    "smokeTest": "python -c \"import app\"",
+    "tests": "python -m pytest tests"
   },
   "userStories": [
     {
@@ -141,6 +142,81 @@
       "priority": 10,
       "passes": true,
       "notes": "Verified with TaskbarService and Windhawk Styler presets"
+    },
+    {
+      "id": "US-011",
+      "title": "Redesigned island with depth",
+      "description": "Layered surfaces, shadows and spring motion, a launcher, and a rebuilt settings window.",
+      "acceptanceCriteria": [
+        "Raised and sunken surfaces, a soft shadow and a tint per module",
+        "Clicks pass through outside the island",
+        "Modules can be reordered, pinned and turned off"
+      ],
+      "priority": 11,
+      "passes": true,
+      "notes": "Checked with tests/ and tools/preview.py on Linux. Not yet run on Windows."
+    },
+    {
+      "id": "US-012",
+      "title": "Coding agent sessions and permissions",
+      "description": "Show Claude Code and Codex sessions, and answer Claude Code's permission requests.",
+      "acceptanceCriteria": [
+        "Sessions and tokens per day come from local transcripts",
+        "Allow, Always allow and Deny reach Claude Code through a hook",
+        "Turning the integration off removes only its own hooks"
+      ],
+      "priority": 12,
+      "passes": true,
+      "notes": "Checked with tests/ and tools/preview.py on Linux. Not yet run on Windows."
+    },
+    {
+      "id": "US-013",
+      "title": "Live activities, inbox and local API",
+      "description": "Scripts can show alerts and progress on the island.",
+      "acceptanceCriteria": [
+        "POST /notify, POST /activity, DELETE /activity/{id} and GET /status",
+        "Requests with an Origin or a foreign Host are refused",
+        "Quiet hours and focus mode hold alerts back"
+      ],
+      "priority": 13,
+      "passes": true,
+      "notes": "Checked with tests/ and tools/preview.py on Linux. Not yet run on Windows."
+    },
+    {
+      "id": "US-014",
+      "title": "Everyday modules",
+      "description": "Weather, calendar, GitHub, shelf, clipboard and water.",
+      "acceptanceCriteria": [
+        "No account is needed for any of them",
+        "Clipboard history stays in memory and skips secrets"
+      ],
+      "priority": 14,
+      "passes": true,
+      "notes": "Checked with tests/ and tools/preview.py on Linux. Not yet run on Windows."
+    },
+    {
+      "id": "US-015",
+      "title": "Real music data and lyrics",
+      "description": "Artwork, seeking, bars that follow the sound and optional synced lyrics.",
+      "acceptanceCriteria": [
+        "No demo tracks when nothing plays",
+        "Lyrics are off by default"
+      ],
+      "priority": 15,
+      "passes": true,
+      "notes": "Checked with tests/ and tools/preview.py on Linux. Not yet run on Windows."
+    },
+    {
+      "id": "US-016",
+      "title": "Real AI answers and find on screen",
+      "description": "Every provider answers for real, and OCR search highlights text on the screen.",
+      "acceptanceCriteria": [
+        "No canned answers when a provider is missing",
+        "Answers can be stopped"
+      ],
+      "priority": 16,
+      "passes": true,
+      "notes": "Checked with tests/ and tools/preview.py on Linux. Not yet run on Windows."
     }
   ]
 }
