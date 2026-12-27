@@ -10,6 +10,7 @@ from PyQt6.QtCore import QElapsedTimer, QPoint, QPointF, QRect, QRectF, Qt, QTim
 from PyQt6.QtGui import QCursor, QGuiApplication, QPixmap, QRegion
 from PyQt6.QtWidgets import QApplication, QLineEdit, QMenu, QWidget
 
+from i18n import tr
 from modules import MODULES
 from services import windows_shell
 from styles import THEMES, stylesheet, theme, use_theme
@@ -453,6 +454,8 @@ class DynamicIslandWindow(QWidget):
             key = self.line["module"]  # hovering an alert opens what it is about
         elif not key and time.time() - self.last_open > 300 and self.line.get("module"):
             key = self.line["module"]
+        if self.alert and str(key).startswith("settings:"):
+            key = None
         self.alert = self.volume = None
         self.alert_timer.stop()
         self.is_expanded = True
@@ -596,7 +599,7 @@ class DynamicIslandWindow(QWidget):
             self.place()
         elif not self.is_expanded:
             alert = self.alert
-            if alert and alert.get("action"):
+            if alert and (alert.get("action") or str(alert.get("module")).startswith("settings:")):
                 self._alert_over()
                 self.hub.open_alert(alert)
             else:
@@ -631,27 +634,27 @@ class DynamicIslandWindow(QWidget):
                 a.setCheckable(True)
                 a.setChecked(checked)
             a.triggered.connect(lambda _=False: fn())
-        add("Ask AI", "chat", self.open_ask)
-        add("Ask about my screen", "camera", lambda: self.open_module(
+        add(tr("Ask AI"), "chat", self.open_ask)
+        add(tr("Ask about my screen"), "camera", lambda: self.open_module(
             "ask", lambda: self.hub.ai.analyze_screen(screen=self.screen())))
-        add("Find on screen", "search", self.hub.find_requested.emit)
+        add(tr("Find on screen"), "search", self.hub.find_requested.emit)
         menu.addSeparator()
-        themes = menu.addMenu(icons.icon("palette", t["muted"]), "Theme")
+        themes = menu.addMenu(icons.icon("palette", t["muted"]), tr("Theme"))
         themes.setStyleSheet(stylesheet())
         for key, val in THEMES.items():
-            a = themes.addAction(val["name"])
+            a = themes.addAction(tr(val["name"]))
             a.setCheckable(True)
             a.setChecked(key == self.config.get("theme"))
             a.triggered.connect(lambda _=False, k=key: self.set_theme(k))
-        add("Focus mode", "moon", lambda: self.hub.alerts.set_focus_mode(not self.config.get("focus_mode")),
+        add(tr("Focus mode"), "moon", lambda: self.hub.alerts.set_focus_mode(not self.config.get("focus_mode")),
             bool(self.config.get("focus_mode")))
-        add("Hide the Windows taskbar", "dock", self._toggle_taskbar, self.hub.taskbar.is_autohide_enabled())
+        add(tr("Hide the Windows taskbar"), "dock", self._toggle_taskbar, self.hub.taskbar.is_autohide_enabled())
         if self.config.get("x_offset"):
-            add("Move back to the center", "sync", lambda: (self.config.set("x_offset", 0), self.place()))
+            add(tr("Move back to the center"), "sync", lambda: (self.config.set("x_offset", 0), self.place()))
         menu.addSeparator()
-        add("Show the island" if self.tucked else "Hide the island", "minus", self.toggle)
-        add("Settings", "settings", lambda: self.hub.settings_requested.emit(""))
-        add("Quit", "close", QApplication.quit)
+        add(tr("Show the island") if self.tucked else tr("Hide the island"), "minus", self.toggle)
+        add(tr("Settings"), "settings", lambda: self.hub.settings_requested.emit(""))
+        add(tr("Quit"), "close", QApplication.quit)
 
     def _toggle_taskbar(self):
         self.hub.taskbar.set_autohide(not self.hub.taskbar.is_autohide_enabled())

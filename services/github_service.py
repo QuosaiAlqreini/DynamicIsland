@@ -9,6 +9,7 @@ import requests
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 from config import ConfigManager
+from i18n import tr
 from services import tasks
 from services.windows_shell import no_window
 
@@ -97,7 +98,7 @@ class GitHubService(QObject):
                 try:
                     out[repo][kind] = self._get(repo, kind)
                 except (requests.RequestException, ValueError, KeyError) as e:
-                    errors[repo] = str(e) if isinstance(e, ValueError) else "Could not reach GitHub"
+                    errors[repo] = str(e) if isinstance(e, ValueError) else tr("Could not reach GitHub")
                     break
         return out, errors
 
@@ -113,9 +114,9 @@ class GitHubService(QObject):
         if r.status_code == 304:
             return None
         if r.status_code == 404:
-            raise ValueError("Not found, or private and GitHub CLI is not signed in")
+            raise ValueError(tr("Not found, or private and GitHub CLI is not signed in"))
         if r.status_code in (403, 429):
-            raise ValueError("GitHub's hourly limit is reached. Sign in with GitHub CLI to raise it")
+            raise ValueError(tr("GitHub's hourly limit is reached. Sign in with GitHub CLI to raise it"))
         if r.status_code == 409 or (r.status_code == 410 and kind == "issues"):
             return []  # an empty repository, or one with issues turned off
         r.raise_for_status()
@@ -148,7 +149,7 @@ class GitHubService(QObject):
         newest = max((r["at"] or "" for r in old), default="")
         fresh = [r for r in rows if r["id"] not in known and (r["at"] or "") > newest]
         if fresh:
-            more = f" and {len(fresh) - 1} more" if len(fresh) > 1 else ""
+            more = " " + tr("and {n} more", n=len(fresh) - 1) if len(fresh) > 1 else ""
             icon = {"pulls": "github", "issues": "issue", "commits": "commit", "releases": "tag"}[kind]
-            self.alerts.push(f"{WORDS[kind]} in {repo}", f"{fresh[0]['ref']} {fresh[0]['title']}{more}", icon, None,
+            self.alerts.push(tr("{what} in {repo}", what=tr(WORDS[kind]), repo=repo), f"{fresh[0]['ref']} {fresh[0]['title']}{more}", icon, None,
                              "github", fresh[0]["url"])

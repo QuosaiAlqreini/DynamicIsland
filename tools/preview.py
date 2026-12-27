@@ -1,6 +1,6 @@
 """Draw every panel with sample data, to look at the design without running the app.
 
-    python tools/preview.py out [theme]
+    python tools/preview.py out [theme] [language]
 """
 import os
 import sys
@@ -15,6 +15,7 @@ os.environ["QT_SCALE_FACTOR"] = "2"
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import config  # noqa: E402
+import i18n  # noqa: E402
 
 # Sample data must not touch the real settings.
 config.CONFIG_DIR = Path(tempfile.mkdtemp())
@@ -69,6 +70,12 @@ def fill(hub, folder):
     hub.config.set("weather_place", {"name": "Lisbon", "region": "Portugal", "lat": 0, "lon": 0})
     hour = datetime.now().replace(minute=0)
     codes = [2, 2, 3, 61, 63, 80, 3, 1, 0, 0, 0, 0]
+    hub.bluetooth.available = True
+    hub.bluetooth.publish([
+        {"id": "A", "name": "WH-1000XM5", "kind": "headphones", "battery": 80},
+        {"id": "B", "name": "MX Master 3S", "kind": "mouse", "battery": 45},
+        {"id": "C", "name": "Xbox Wireless Controller", "kind": "gamepad", "battery": 15},
+        {"id": "D", "name": "Keychron K2", "kind": "keyboard", "battery": None}])
     hub.weather.publish({
         "temp": 21, "feels": 20, "code": 2, "day": True,
         "hours": [{"time": (hour + timedelta(hours=i)).isoformat(), "temp": 21 - i * .6, "rain": [0, 5, 15, 45, 70, 55][i % 6],
@@ -81,7 +88,7 @@ def fill(hub, folder):
                             "all_day": False, "location": "", "call": "https://meet.google.com/abc"}]
     hub.calendar.changed.emit()
     today = datetime.now()
-    days = [((today - timedelta(days=6 - i)).strftime("%a"), n) for i, n in enumerate(
+    days = [((today - timedelta(days=6 - i)).date(), n) for i, n in enumerate(
         (3.1e6, 5.4e6, 1.2e6, 0, 6.8e6, 4.4e6, 4.8e6))]
     use = {"today": 4.8e6, "responses": 141, "input": 1e5, "output": 93e3, "cache_read": 4e6, "cache_write": 3e5,
            "last_5h": 2.3e6, "days": days}
@@ -119,6 +126,8 @@ def main():
     out = Path(sys.argv[1] if len(sys.argv) > 1 else "preview")
     out.mkdir(parents=True, exist_ok=True)
     app = QApplication([])
+    i18n.load(sys.argv[3] if len(sys.argv) > 3 else "en")
+    app.setLayoutDirection(i18n.direction())
     tasks.init()
     hub = Hub()
     hub.agents.scan = lambda: None

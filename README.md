@@ -11,6 +11,7 @@ A Dynamic Island for Windows 10 and 11, written in Python and PyQt6. It rests at
 |---|---|
 | ![Answering a permission request](docs/screenshots/agents-permission.png) | ![Calendar](docs/screenshots/calendar.png) |
 | ![Weather](docs/screenshots/weather.png) | ![System monitor](docs/screenshots/system.png) |
+| ![Bluetooth devices](docs/screenshots/devices.png) | ![The Bluetooth panel in Arabic](docs/screenshots/devices-arabic.png) |
 | ![Live activities](docs/screenshots/activities.png) | ![Light theme](docs/screenshots/music-light.png) |
 
 The screenshots show sample data.
@@ -40,6 +41,7 @@ Reorder, pin or turn off any of them in **Settings > Modules**. The grid button 
 | Weather | The next hours and 7 days, with a rain alert. |
 | Clock & calendar | A month view, plus your events from iCal links (Google, Outlook, Apple) with a button to join the call. |
 | System monitor | CPU, memory, GPU, battery and network, with a graph. Warns when CPU or memory stays full. |
+| Bluetooth | What is connected and its battery, with alerts when a device connects, disconnects or runs low (20% and 10%). |
 | Live activities | Progress from your own scripts and builds. |
 | Inbox | Alerts you missed. |
 | Shelf | Drop files on the island and drag them out later. |
@@ -67,6 +69,25 @@ It hides while a fullscreen app is in front.
 ## Look
 
 There are five themes: Obsidian, Cyberpunk, Nord, Glassmorphism and Porcelain Light. In **Settings > Appearance** you can also choose the rim, how much of the desktop shows through, and notch mode, which hangs the island from the top edge.
+
+## Languages
+
+English, Spanish, French, German, Brazilian Portuguese and Arabic, which runs from right to left. The island follows the language of Windows, and **Settings > General** changes it.
+
+To add or correct one, edit `locales/<code>.json`. The English text is the key. A new language also needs a line in `LANGUAGES` in `i18n.py`.
+
+## Updates
+
+The island looks for a newer version twice a day and shows an alert. **Settings > About** installs it and restarts, and can also install updates by itself.
+
+- A copy made with `git clone` is fast-forwarded. It has to be on `main` without changes of its own.
+- A downloaded copy gets its files replaced. The old ones are kept in `~/.dynamic_island/backup-<version>`.
+
+To publish an update, raise `APP_VERSION` in `config.py` on `main`.
+
+## Bluetooth batteries
+
+The level is the one Windows itself knows, so a device shows one only if Windows Settings does too. Mice and headsets that use their own USB receiver are not Bluetooth devices and do not appear.
 
 ## Asking AI
 
@@ -110,13 +131,14 @@ Invoke-RestMethod http://127.0.0.1:5199/activity -Method Post -Body $body -Conte
 - Settings are kept in `~/.dynamic_island/config.json`. That includes your API keys, in plain text.
 - The clipboard history stays in memory and skips what password managers mark as secret.
 - Agent sessions are read from Claude Code's and Codex's own files on your PC, and nothing from them is sent anywhere.
+- The update check asks GitHub for the newest version number. Turn it off in **Settings > About**.
 - These modules contact outside services once you set them up: Weather (Open-Meteo), GitHub, your calendar links, lyrics (LRCLIB gets the title and artist), and the AI provider you choose.
 
 ## Development
 
 ```bash
 python -m pytest tests
-python tools/preview.py preview porcelain
+python tools/preview.py preview porcelain es
 ```
 
 The second command draws every panel with sample data into the `preview` folder. It also works on Linux and macOS.
@@ -127,8 +149,9 @@ island_window.py    The window, its springs and mouse handling
 hub.py              Creates the services and connects them
 styles.py           Themes and the stylesheet
 config.py           Settings
+i18n.py             Translations, with the texts in locales/
 modules/            One file per panel
-services/           Media, agents, AI, weather, local API and the rest
+services/           Media, agents, AI, weather, Bluetooth, updates, local API and the rest
 ui/                 Widgets, surfaces, icons, navigation, settings window
 ```
 

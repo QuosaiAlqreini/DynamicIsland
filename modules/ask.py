@@ -1,6 +1,7 @@
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import QHBoxLayout, QTextBrowser, QWidget
 
+from i18n import tr
 from modules.base import Module
 from services import ai_service, windows_shell
 from ui.widgets import Button, Elided, Field, clear_layout, label
@@ -20,9 +21,9 @@ class AskModule(Module):
         head = QHBoxLayout(self.head)
         head.setContentsMargins(0, 0, 0, 0)
         self.asked = Elided(role="strong")
-        self.copy = Button(icon="copy", tip="Copy the answer", kind="ghost", size=32)
+        self.copy = Button(icon="copy", tip=tr("Copy the answer"), kind="ghost", size=32)
         self.copy.clicked.connect(lambda: hub.copy_text(self.answer))
-        new = Button("New chat", kind="ghost")
+        new = Button(tr("New chat"), kind="ghost")
         new.clicked.connect(self._reset)
         head.addWidget(self.asked, 1)
         head.addWidget(self.copy)
@@ -40,11 +41,11 @@ class AskModule(Module):
 
         row = QHBoxLayout()
         row.setSpacing(8)
-        self.shot = Button(icon="camera", tip="Attach a picture of your screen", size=40)
+        self.shot = Button(icon="camera", tip=tr("Attach a picture of your screen"), size=40)
         self.shot.clicked.connect(self._attach_screen)
-        self.field = Field("Ask anything", "chat")
+        self.field = Field(tr("Ask anything"), "chat")
         self.field.submitted.connect(lambda _: self.send())
-        self.send_button = Button(icon="send", tip="Send", kind="accent", size=40)
+        self.send_button = Button(icon="send", tip=tr("Send"), kind="accent", size=40)
         self.send_button.clicked.connect(lambda: self.ai.stop() if self.ai.busy else self.send())
         row.addWidget(self.shot)
         row.addWidget(self.field, 1)
@@ -56,11 +57,11 @@ class AskModule(Module):
         quick.setContentsMargins(0, 0, 0, 0)
         quick.setSpacing(8)
         for text, icon, tip, fn in (
-                ("See my screen", "camera", "Send a picture of this screen", self._see_screen),
-                ("Explain", "clipboard", "Explain what you copied", lambda: self.ai.process_clipboard("explain")),
-                ("Fix code", "wand", "Fix the code you copied", lambda: self.ai.process_clipboard("fix")),
-                ("Review", "review", "Run a CodeRabbit review", self.ai.run_coderabbit_review),
-                ("Ralph", "sync", "Run the Ralph loop", self.ai.run_ralph_loop)):
+                (tr("See my screen"), "camera", tr("Send a picture of this screen"), self._see_screen),
+                (tr("Explain"), "clipboard", tr("Explain what you copied"), lambda: self.ai.process_clipboard("explain")),
+                (tr("Fix code"), "wand", tr("Fix the code you copied"), lambda: self.ai.process_clipboard("fix")),
+                (tr("Review"), "review", tr("Run a CodeRabbit review"), self.ai.run_coderabbit_review),
+                ("Ralph", "sync", tr("Run the Ralph loop"), self.ai.run_ralph_loop)):
             b = Button(text, icon, tip=tip, icon_size=15)
             b.clicked.connect(lambda _=False, f=fn: f())
             quick.addWidget(b, 1)
@@ -83,7 +84,7 @@ class AskModule(Module):
         self._hint()
 
     def _hint(self):
-        self.field.edit.setPlaceholderText(f"Ask {ai_service.PROVIDERS[self.config.get('ai_provider')].split(' (')[0]}")
+        self.field.edit.setPlaceholderText(tr("Ask {name}", name=ai_service.PROVIDERS[self.config.get("ai_provider")].split(" (")[0]))
 
     def focus(self):
         self.field.edit.setFocus()
@@ -95,7 +96,7 @@ class AskModule(Module):
 
     def _attach_screen(self):
         if self.config.get("ai_vision_enabled"):
-            self.attach("Picture of your screen", pixmap=self.ai.capture_screen(self.window().screen()))
+            self.attach(tr("Picture of your screen"), pixmap=self.ai.capture_screen(self.window().screen()))
         else:
             self.ai.analyze_screen()
 
@@ -111,11 +112,11 @@ class AskModule(Module):
         image = a.get("pixmap")
         if image is None and self.config.get("ai_auto_capture_screen") and self.config.get("ai_vision_enabled"):
             image = self.ai.capture_screen(self.window().screen())
-        prompt = text or "What is this?"
+        prompt = text or tr("What is this?")
         if a.get("text"):
             prompt = f"{prompt}\n\n{a['text']}"
         self.field.edit.clear()
-        self.ai.ask(prompt, image, shown=text or f"About {a.get('name')}")
+        self.ai.ask(prompt, image, shown=text or tr("About {name}", name=a.get("name")))
 
     def _reset(self):
         self.ai.reset()
@@ -130,9 +131,9 @@ class AskModule(Module):
         self.quick.setVisible(not talking)
         clear_layout(self.tags)
         if self.attachment:
-            x = Button(icon="close", tip="Remove", kind="ghost", size=28, icon_size=13)
+            x = Button(icon="close", tip=tr("Remove"), kind="ghost", size=28, icon_size=13)
             x.clicked.connect(self._detach)
-            self.tags.addWidget(label(f"Attached: {self.attachment['name']}", "small"))
+            self.tags.addWidget(label(tr("Attached: {name}", name=self.attachment["name"]), "small"))
             self.tags.addWidget(x)
             self.tags.addStretch()
         self.height_changed.emit()
@@ -145,9 +146,9 @@ class AskModule(Module):
         self.question, self.answer = prompt, ""
         self.asked.setText(prompt)
         self.copy.setVisible(False)
-        self.view.setPlainText("Thinking…")
+        self.view.setPlainText(tr("Thinking…"))
         self.send_button.set_icon("stop")
-        self.send_button.setToolTip("Stop")
+        self.send_button.setToolTip(tr("Stop"))
         self._layout()
         self.state_changed.emit()
 
@@ -170,7 +171,7 @@ class AskModule(Module):
         self.view.verticalScrollBar().setValue(0)
         self.copy.setVisible(True)
         self.send_button.set_icon("send")
-        self.send_button.setToolTip("Send")
+        self.send_button.setToolTip(tr("Send"))
         self.state_changed.emit()
         if not self.isVisible():
-            self.hub.alerts.push(f"{title} answered", " ".join(self.answer.split())[:140], "chat", None, "ask")
+            self.hub.alerts.push(tr("{name} answered", name=title), " ".join(self.answer.split())[:140], "chat", None, "ask")

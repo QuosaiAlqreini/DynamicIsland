@@ -15,6 +15,7 @@ from pathlib import Path
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 from config import ConfigManager
+from i18n import tr
 from services import tasks
 from services.local_api import PORT
 
@@ -49,20 +50,20 @@ def describe_tool(name, args):
     path = args.get("file_path") or args.get("notebook_path") or args.get("path") or ""
     base = str(path).replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
     if name in ("Edit", "MultiEdit", "Write", "NotebookEdit"):
-        return f"Editing {base}" if base else "Editing files"
+        return tr("Editing {name}", name=base) if base else tr("Editing files")
     if name == "Read":
-        return f"Reading {base}" if base else "Reading files"
+        return tr("Reading {name}", name=base) if base else tr("Reading files")
     if name in ("Bash", "PowerShell", "shell", "exec_command"):
         cmd = args.get("command") or args.get("cmd") or ""
         cmd = " ".join(map(str, cmd)) if isinstance(cmd, list) else cmd
-        return f"Running {_short(cmd, 80)}" if cmd else "Running a command"
+        return tr("Running {name}", name=_short(cmd, 80)) if cmd else tr("Running a command")
     if name in ("Grep", "Glob"):
-        return f"Searching {_short(args.get('pattern'), 50)}"
+        return tr("Searching {name}", name=_short(args.get("pattern"), 50))
     if name in ("WebSearch", "WebFetch"):
-        return f"Looking up {_short(args.get('query') or args.get('url'), 60)}"
+        return tr("Looking up {name}", name=_short(args.get("query") or args.get("url"), 60))
     if name in ("Task", "Agent"):
-        return _short(args.get("description"), 60) or "Running a subagent"
-    return f"Using {str(name or 'a tool').split('__')[-1]}"
+        return _short(args.get("description"), 60) or tr("Running a subagent")
+    return tr("Using {name}", name=str(name or tr("a tool")).split("__")[-1])
 
 
 class Transcript:
@@ -120,7 +121,7 @@ class Transcript:
                 self.model = msg["model"]
             for b in blocks:
                 if b.get("type") == "text" and b.get("text", "").strip():
-                    self.reply, self.action = _short(b["text"]), "Writing"
+                    self.reply, self.action = _short(b["text"]), tr("Writing")
                 elif b.get("type") == "tool_use":
                     self.action = describe_tool(b.get("name"), b.get("input"))
             stop = msg.get("stop_reason")
@@ -134,7 +135,7 @@ class Transcript:
             if any(b.get("type") == "tool_result" for b in blocks):
                 self.state = "working"
             elif text.strip() and not text.lstrip().startswith("<") and not row.get("isMeta"):
-                self.prompt, self.state, self.action, self.turn_started = _short(text), "working", "Thinking", ts
+                self.prompt, self.state, self.action, self.turn_started = _short(text), "working", tr("Thinking"), ts
 
     def _codex(self, row):
         ts = _stamp(row.get("timestamp"))
@@ -158,7 +159,7 @@ class Transcript:
             if kind == "user_message":
                 self.prompt = _short(p.get("message"))
             if kind in ("user_message", "task_started"):
-                self.state, self.action, self.turn_started = "working", "Thinking", ts
+                self.state, self.action, self.turn_started = "working", tr("Thinking"), ts
             elif kind == "agent_message":
                 self.reply = _short(p.get("message"))
             elif kind in ("task_complete", "turn_aborted"):
@@ -180,7 +181,7 @@ class Transcript:
         if state == "working" and now - self.last > STALE:
             state = "idle"
         return {"id": self.id, "kind": self.kind, "cwd": self.cwd, "prompt": self.prompt, "model": self.model,
-                "project": self.cwd.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] or "Session",
+                "project": self.cwd.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] or tr("Session"),
                 "action": self.action, "state": state, "since": self.turn_started or self.last, "last": self.last,
                 "reply": self.reply}
 
@@ -243,7 +244,7 @@ class Scanner:
                     out["output"] += o
                     out["cache_read"] += cr
                     out["cache_write"] += cw
-        out["days"] = [(d.strftime("%a"), n) for d, n in sorted(days.items())]
+        out["days"] = sorted(days.items())
         return out
 
 
@@ -295,7 +296,7 @@ class AgentsService(QObject):
         if self._states is not None and self.config.get("agent_alerts"):
             for s in self.sessions:
                 if s["state"] == "done" and self._states.get(s["id"]) in ("working", "waiting"):
-                    self.alerts.push(f"{s['project']} finished", s["reply"] or s["prompt"], "check", None, "agents")
+                    self.alerts.push(tr("{name} finished", name=s["project"]), s["reply"] or s["prompt"], "check", None, "agents")
         self._states = states
         self.changed.emit()
 
@@ -312,7 +313,7 @@ class AgentsService(QObject):
             return self.scan()
         state, action = "working", ""
         if event == "UserPromptSubmit":
-            action = "Thinking"
+            action = tr("Thinking")
         elif event == "PreToolUse":
             action = describe_tool(p.get("tool_name"), p.get("tool_input"))
         elif event == "PostToolUse":
@@ -331,7 +332,7 @@ class AgentsService(QObject):
         self.permissions.append(request)
         p = request.payload
         project = str(p.get("cwd") or "").replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] or "Claude Code"
-        self.alerts.push(f"{project} needs your permission", describe_tool(p.get("tool_name"), p.get("tool_input")),
+        self.alerts.push(tr("{name} needs your permission", name=project), describe_tool(p.get("tool_name"), p.get("tool_input")),
                          "warning", None, "agents", duration=12, permission=True)
         for s in self.sessions:
             if s["id"] == p.get("session_id"):

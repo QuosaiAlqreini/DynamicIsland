@@ -1,8 +1,10 @@
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtWidgets import QHBoxLayout, QStackedLayout, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QBoxLayout, QHBoxLayout, QStackedLayout, QVBoxLayout, QWidget
 
+from i18n import rtl, tr
 from modules.base import Module
-from ui.widgets import Button, Elided, Level, Spectrum, Tile, clock, dominant_color, empty_state, label, pixmap_from_bytes
+from ui.widgets import (LEFT, RIGHT, Button, Elided, Level, Spectrum, Tile, clock, dominant_color, empty_state, label,
+                        pixmap_from_bytes)
 
 
 class MusicModule(Module):
@@ -15,8 +17,8 @@ class MusicModule(Module):
         self._art = False
         self.stack = QStackedLayout()
         self.box.addLayout(self.stack)
-        self.stack.addWidget(empty_state("music", "Nothing playing", "Start something in Spotify, a browser or any "
-                                         "other player.", "Play", hub.media.toggle_play_pause))
+        self.stack.addWidget(empty_state("music", tr("Nothing playing"), tr(
+            "Start something in Spotify, a browser or any other player."), tr("Play"), hub.media.toggle_play_pause))
         page = QWidget()
         self.stack.addWidget(page)
         row = QHBoxLayout(page)
@@ -38,35 +40,39 @@ class MusicModule(Module):
         col.addWidget(self.artist)
         col.addStretch(2)
 
+        ctl = QHBoxLayout()
+        ctl.setSpacing(6)
         seek = QHBoxLayout()
         seek.setSpacing(10)
         self.now, self.left = label("0:00", "small"), label("0:00", "small")
         for w in (self.now, self.left):
             w.setFixedWidth(38)
-        self.left.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self.bar = Level(interactive=True, name="Position in the track")
+        self.now.setAlignment(LEFT)
+        self.left.setAlignment(RIGHT)
+        self.bar = Level(interactive=True, name=tr("Position in the track"))
         self.bar.released.connect(hub.media.seek)
         self.bar.moved.connect(lambda f: self.now.setText(clock(f * hub.media.current["duration_sec"])))
         seek.addWidget(self.now)
         seek.addWidget(self.bar, 1)
         seek.addWidget(self.left)
+        for line in (seek, ctl):  # like every player, this runs from left to right in Arabic too
+            if rtl():
+                line.setDirection(QBoxLayout.Direction.RightToLeft)
         col.addLayout(seek)
         col.addStretch(1)
 
-        ctl = QHBoxLayout()
-        ctl.setSpacing(6)
-        prev = Button(icon="prev", tip="Previous", size=38, round_=True, kind="ghost")
-        self.play = Button(icon="play", tip="Play or pause", size=46, round_=True, icon_size=20)
-        nxt = Button(icon="next", tip="Next", size=38, round_=True, kind="ghost")
+        prev = Button(icon="prev", tip=tr("Previous"), size=38, round_=True, kind="ghost")
+        self.play = Button(icon="play", tip=tr("Play or pause"), size=46, round_=True, icon_size=20)
+        nxt = Button(icon="next", tip=tr("Next"), size=38, round_=True, kind="ghost")
         prev.clicked.connect(hub.media.previous_track)
         self.play.clicked.connect(hub.media.toggle_play_pause)
         nxt.clicked.connect(hub.media.next_track)
         for b in (prev, self.play, nxt):
             ctl.addWidget(b)
         ctl.addStretch()
-        self.mute = Button(icon="volume", tip="Mute", size=34, kind="ghost", round_=True)
+        self.mute = Button(icon="volume", tip=tr("Mute"), size=34, kind="ghost", round_=True)
         self.mute.clicked.connect(hub.audio.toggle_mute)
-        self.volume = Level(interactive=True, name="Volume")
+        self.volume = Level(interactive=True, name=tr("Volume"))
         self.volume.setFixedWidth(108)
         self.volume.moved.connect(hub.audio.set_level)
         ctl.addWidget(self.mute)

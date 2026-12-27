@@ -6,6 +6,7 @@ import time
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
+from i18n import tr
 from services import tasks, windows_shell
 
 # winsdk makes the thread that first imports it a multithreaded COM thread. On the Qt thread that would break
@@ -88,7 +89,7 @@ class MediaService(QObject):
             age = now - line.last_updated_time.timestamp() if line.last_updated_time.year > 2000 else 0
             if playing and 0 < age < 3600:
                 pos = min(pos + age, dur) if dur else pos
-        title, artist = info.title or "Unknown track", info.artist or info.album_artist or ""
+        title, artist = info.title or tr("Unknown track"), info.artist or info.album_artist or ""
         key = (title, artist, info.album_title)
         if self._art[0] != key:
             art = await self._thumbnail(info.thumbnail)

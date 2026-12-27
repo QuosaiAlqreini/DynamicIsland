@@ -6,6 +6,7 @@ import unicodedata
 from PyQt6.QtCore import QRectF
 from PyQt6.QtGui import QImage
 
+from i18n import tr
 HAS_OCR = importlib.util.find_spec("winsdk") is not None
 
 
@@ -44,7 +45,7 @@ def find_matches(lines, query):
 def read_image(image):
     """OCR a QImage on a worker thread. Rectangles are in its pixels."""
     if not HAS_OCR:
-        raise RuntimeError("Reading the screen needs Windows 10 or 11 and the winsdk package")
+        raise RuntimeError(tr("Reading the screen needs Windows 10 or 11 and the winsdk package"))
     # Imported here, on the worker thread. See media_service for the reason.
     from winsdk.windows.graphics.imaging import BitmapPixelFormat, SoftwareBitmap
     from winsdk.windows.media.ocr import OcrEngine
@@ -53,7 +54,7 @@ def read_image(image):
     async def go():
         engine = OcrEngine.try_create_from_user_profile_languages()
         if engine is None:
-            raise RuntimeError("Windows has no text recognition for your language. Add its language pack")
+            raise RuntimeError(tr("Windows has no text recognition for your language. Add its language pack"))
         img, limit, scale = image, OcrEngine.max_image_dimension, 1.0
         if max(img.width(), img.height()) > limit:
             scale = limit / max(img.width(), img.height())

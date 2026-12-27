@@ -4,6 +4,7 @@ from PyQt6.QtCore import QFileInfo, QMimeData, QPoint, QRectF, Qt, QUrl
 from PyQt6.QtGui import QDrag, QImageReader, QPixmap
 from PyQt6.QtWidgets import QApplication, QFileIconProvider, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
 
+from i18n import tr
 from modules.base import Module
 from services import windows_shell
 from styles import theme
@@ -60,8 +61,8 @@ class Item(QWidget):
         name.setAlignment(Qt.AlignmentFlag.AlignCenter)
         box.addWidget(name)
         self.buttons = []
-        for icon, tip, x, fn in (("chat", "Ask AI about it", 5, lambda: module.ask(path)),
-                                 ("close", "Take it off the shelf", 77, lambda: module.remove(path))):
+        for icon, tip, x, fn in (("chat", tr("Ask AI about it"), 5, lambda: module.ask(path)),
+                                 ("close", tr("Take it off the shelf"), 77, lambda: module.remove(path))):
             b = Button(icon=icon, tip=tip, size=27, icon_size=13, round_=True)
             b.setParent(self)
             b.move(x, 4)
@@ -105,9 +106,9 @@ class ShelfModule(Module):
         self.head = QWidget()
         head = QHBoxLayout(self.head)
         head.setContentsMargins(0, 0, 0, 0)
-        clear = Button("Clear", kind="ghost")
+        clear = Button(tr("Clear"), kind="ghost")
         clear.clicked.connect(lambda: self._save([]))
-        head.addWidget(label("Drag files out to use them. Double-click opens one.", "small"))
+        head.addWidget(label(tr("Drag files out to use them. Double-click opens one."), "small"))
         head.addStretch()
         head.addWidget(clear)
         self.box.addWidget(self.head)
@@ -156,6 +157,6 @@ class ShelfModule(Module):
         if found:
             self.row.addStretch()
         else:
-            self.row.addWidget(empty_state("folder", "Drop files on the island", "It holds them until you drag them "
-                                           "into another app. The files stay where they are."))
+            self.row.addWidget(empty_state("folder", tr("Drop files on the island"), tr(
+                "It holds them until you drag them into another app. The files stay where they are.")))
         self.state_changed.emit()

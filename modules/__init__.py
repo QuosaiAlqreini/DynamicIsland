@@ -4,6 +4,7 @@ from modules.agents import AgentsModule
 from modules.ask import AskModule
 from modules.calendar import CalendarModule
 from modules.clipboard import ClipboardModule
+from modules.devices import DevicesModule
 from modules.github import GitHubModule
 from modules.hydration import HydrationModule
 from modules.music import MusicModule
@@ -13,5 +14,5 @@ from modules.tools import ToolsModule
 from modules.weather import WeatherModule
 
 MODULES = {m.id: m for m in (
-    MusicModule, AgentsModule, AskModule, WeatherModule, CalendarModule, SystemModule, ActivitiesModule, InboxModule,
-    ShelfModule, ClipboardModule, GitHubModule, HydrationModule, ToolsModule)}
+    MusicModule, AgentsModule, AskModule, WeatherModule, CalendarModule, SystemModule, DevicesModule, ActivitiesModule,
+    InboxModule, ShelfModule, ClipboardModule, GitHubModule, HydrationModule, ToolsModule)}

@@ -5,6 +5,7 @@ from datetime import date
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 from config import ConfigManager
+from i18n import tr
 
 
 class HydrationService(QObject):
@@ -55,6 +56,6 @@ class HydrationService(QObject):
             self.due = time.time() + self._interval()
             goal = self.config.get("hydration_goal")
             if self.count < goal:
-                self.alerts.push("Time for a glass of water", f"{self.count} of {goal} today", "drop", "#55aefc",
+                self.alerts.push(tr("Time for a glass of water"), tr("{n} of {goal} today", n=self.count, goal=goal), "drop", "#55aefc",
                                  "hydration", duration=8)
         self.changed.emit()

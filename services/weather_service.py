@@ -6,6 +6,7 @@ import requests
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 from config import ConfigManager
+from i18n import tr
 from services import tasks
 
 RAIN_AT = 60  # percent
@@ -14,22 +15,22 @@ RAIN_AT = 60  # percent
 def describe(code, day=True):
     """A WMO weather code as (words, picture)."""
     if code == 0:
-        return "Clear", "sun" if day else "moon"
+        return tr("Clear sky"), "sun" if day else "moon"
     if code in (1, 2):
-        return ("Mostly clear" if code == 1 else "Partly cloudy"), "partly" if day else "partly-night"
+        return (tr("Mostly clear") if code == 1 else tr("Partly cloudy")), "partly" if day else "partly-night"
     if code == 3:
-        return "Cloudy", "cloud"
+        return tr("Cloudy"), "cloud"
     if code in (45, 48):
-        return "Fog", "fog"
+        return tr("Fog"), "fog"
     if 51 <= code <= 57:
-        return "Drizzle", "rain"
+        return tr("Drizzle"), "rain"
     if 71 <= code <= 77 or code in (85, 86):
-        return "Snow", "snow"
+        return tr("Snow"), "snow"
     if code >= 95:
-        return "Thunderstorm", "storm"
+        return tr("Thunderstorm"), "storm"
     if 61 <= code <= 82:
-        return ("Showers" if code >= 80 else "Rain"), "rain"
-    return "Cloudy", "cloud"
+        return (tr("Showers") if code >= 80 else tr("Rain")), "rain"
+    return tr("Cloudy"), "cloud"
 
 
 def search_places(query):
@@ -105,7 +106,7 @@ class WeatherService(QObject):
         tasks.run(work, done, self._failed)
 
     def _failed(self, e):
-        self.loading, self.error = False, "Could not reach the weather service"
+        self.loading, self.error = False, tr("Could not reach the weather service")
         print(f"Weather: {e}")
         self.changed.emit()
 
@@ -116,5 +117,5 @@ class WeatherService(QObject):
         if rain and self.config.get("weather_rain_alerts") and time.time() - self._warned > 4 * 3600:
             self._warned = time.time()
             at = datetime.fromisoformat(rain["time"]).strftime("%H:%M")
-            self.alerts.push(f"Rain likely around {at}", f"{rain['rain']}% in {self.config.get('weather_place')['name']}",
+            self.alerts.push(tr("Rain likely around {time}", time=at), tr("{n}% in {place}", n=rain["rain"], place=self.config.get("weather_place")["name"]),
                              "drop", "#55aefc", "weather")

@@ -15,6 +15,8 @@ from PyQt6.QtCore import QBuffer, QIODevice, QObject, Qt, pyqtSignal
 from PyQt6.QtGui import QGuiApplication
 
 from config import ConfigManager
+import i18n
+from i18n import tr
 from services import tasks
 from services.windows_shell import no_window
 
@@ -100,8 +102,13 @@ def read_answer(provider, data):
     except (KeyError, IndexError, TypeError):
         text = ""
     if not text:
-        raise AIError("The answer came back empty. The provider may have declined it.")
+        raise AIError(tr("The answer came back empty. The provider may have declined it."))
     return text
+
+
+def answer_in():
+    """The ready-made questions are in English, so say which language the answer should have."""
+    return "" if i18n.code == "en" else f" Answer in {i18n.LANGUAGES[i18n.code]}. "
 
 
 def error_text(r):
@@ -137,10 +144,10 @@ class AIService(QObject):
         """What stops this provider from answering, or an empty string."""
         provider = provider or self.config.get("ai_provider")
         if provider == "local":
-            return "" if find_claude() else CLI_MISSING
+            return "" if find_claude() else tr(CLI_MISSING)
         if provider in KEYS and not str(self.config.get(KEYS[provider])).strip():
-            return f"Add your {PROVIDERS[provider]} key in Settings to start." + (
-                " Or pick Claude Code there: it is installed and needs no key." if find_claude() else "")
+            return tr("Add your {name} key in Settings to start.", name=PROVIDERS[provider]) + (
+                " " + tr("Or pick Claude Code there: it is installed and needs no key.") if find_claude() else "")
         return ""
 
     def _set_status(self, status):
@@ -154,7 +161,7 @@ class AIService(QObject):
         self._begin(shown or prompt, status)
         problem = self.problem()
         if problem:
-            return self._end(self._job, "Set up AI", problem)
+            return self._end(self._job, tr("Set up AI"), problem)
         provider, job, history = self.config.get("ai_provider"), self._job, list(self.history[-12:])
         data = jpeg(image) if image is not None and not image.isNull() else None
 
@@ -173,9 +180,10 @@ class AIService(QObject):
                 self._end(job, PROVIDERS[provider], text)
 
         def failed(e):
-            text = str(e) if isinstance(e, AIError) else f"Could not reach {PROVIDERS[provider]}. Check your connection."
+            text = str(e) if isinstance(e, AIError) else tr(
+                "Could not reach {name}. Check your connection.", name=PROVIDERS[provider])
             print(f"AI: {type(e).__name__}")
-            self._end(job, "Something went wrong", text)
+            self._end(job, tr("Something went wrong"), text)
         tasks.run(work, done, failed)
 
     def _begin(self, shown, status):
@@ -194,7 +202,7 @@ class AIService(QObject):
     def stop(self):
         if self.busy:
             process, job = self._process, self._job
-            self._end(job, "Stopped", "")
+            self._end(job, tr("Stopped"), "")
             self._job += 1
             if process:
                 process.kill()
@@ -248,7 +256,7 @@ class AIService(QObject):
                 os.unlink(shot)
         if not result or result.get("is_error"):
             detail = (result or {}).get("result") or "".join(errors).strip()
-            raise AIError(str(detail)[:300] or "Claude Code stopped without an answer.")
+            raise AIError(str(detail)[:300] or tr("Claude Code stopped without an answer."))
         self._cli_session = result.get("session_id")
         return result.get("result") or ""
 
@@ -261,18 +269,18 @@ class AIService(QObject):
 
     def analyze_screen(self, prompt="", screen=None):
         if not self.config.get("ai_vision_enabled"):
-            self._begin("See my screen", "Seeing Screen")
-            return self._end(self._job, "Screen capture is off", "Turn it on in Settings, under AI.")
-        self.ask(prompt or SEE_SCREEN, self.capture_screen(screen), shown=prompt or "See my screen",
+            self._begin(tr("See my screen"), "Seeing Screen")
+            return self._end(self._job, tr("Screen capture is off"), tr("Turn it on in Settings, under AI."))
+        self.ask(prompt or SEE_SCREEN + answer_in(), self.capture_screen(screen), shown=prompt or tr("See my screen"),
                  status="Seeing Screen")
 
     def process_clipboard(self, action="explain"):
         text = QGuiApplication.clipboard().text().strip()
-        name = "Fix my clipboard" if action == "fix" else "Explain my clipboard"
+        name = tr("Fix my clipboard") if action == "fix" else tr("Explain my clipboard")
         if not text:
             self._begin(name, "Thinking")
-            return self._end(self._job, "Nothing copied", "Copy some text or code first, then try again.")
-        self.ask(CLIPBOARD[action] + text[:20000], shown=name)
+            return self._end(self._job, tr("Nothing copied"), tr("Copy some text or code first, then try again."))
+        self.ask(answer_in().strip() + CLIPBOARD[action] + text[:20000], shown=name)
 
     def _run_tool(self, name, status, cmd, timeout, empty):
         if self.busy:
@@ -283,23 +291,24 @@ class AIService(QObject):
         def work():
             r = subprocess.run(cmd, cwd=Path(__file__).resolve().parent.parent, capture_output=True, timeout=timeout,
                                encoding="utf-8", errors="replace", **no_window())
-            return (r.stdout or r.stderr).strip() or f"{empty} (exit code {r.returncode})"
+            return (r.stdout or r.stderr).strip() or f"{empty} ({r.returncode})"
 
         def failed(e):
-            text = {FileNotFoundError: f"{cmd[0]} is not installed on this PC.",
-                    subprocess.TimeoutExpired: f"Still not done after {timeout // 60} minutes, so it was stopped."}
+            text = {FileNotFoundError: tr("{name} is not installed on this PC.", name=cmd[0]),
+                    subprocess.TimeoutExpired: tr(
+                        "Still not done after {n} minutes, so it was stopped.", n=timeout // 60)}
             self._end(job, name, text.get(type(e), str(e)))
         tasks.run(work, lambda out: self._end(job, name, out[-6000:]), failed)
 
     def run_coderabbit_review(self):
         local = Path.home() / "AppData/Local/Programs/coderabbit/coderabbit.exe"
         exe = shutil.which("coderabbit") or (str(local) if local.exists() else "coderabbit")
-        self._run_tool("CodeRabbit review", "Auditing", [exe, "review", "--agent"], 600, "The review printed nothing")
+        self._run_tool(tr("CodeRabbit review"), "Auditing", [exe, "review", "--agent"], 600, tr("The review printed nothing"))
 
     def run_ralph_loop(self):
-        self._run_tool("Ralph loop", "Ralph Loop", [
+        self._run_tool(tr("Ralph loop"), "Ralph Loop", [
             "powershell", "-ExecutionPolicy", "Bypass", "-File", ".\\ralph.ps1", "-MaxIterations", "3"], 1800,
-            "The loop printed nothing")
+            tr("The loop printed nothing"))
 
     # ------------------------------------------------------------ settings
 
@@ -313,13 +322,14 @@ class AIService(QObject):
             if provider == "local":
                 r = subprocess.run([find_claude(), "--version"], capture_output=True, text=True, timeout=20,
                                    **no_window())
-                return f"Found {r.stdout.strip()}"
+                return tr("Found {name}", name=r.stdout.strip())
             url, headers, body = build_request(provider, self.config, [], "Reply with OK.")
             r = requests.post(url, headers=headers, json=body, timeout=60)
             if not r.ok:
                 raise AIError(error_text(r))
-            return f"Connected. Answered in {time.time() - t0:.1f}s"
+            return tr("Connected. Answered in {n}s", n=f"{time.time() - t0:.1f}")
 
         def failed(e):
-            self.connection_tested.emit(False, str(e) if isinstance(e, AIError) else f"Could not reach {PROVIDERS[provider]}")
+            self.connection_tested.emit(False, str(e) if isinstance(e, AIError) else tr(
+                "Could not reach {name}. Check your connection.", name=PROVIDERS[provider]))
         tasks.run(work, lambda m: self.connection_tested.emit(True, m), failed)

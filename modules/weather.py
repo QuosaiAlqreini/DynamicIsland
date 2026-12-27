@@ -4,6 +4,7 @@ from PyQt6.QtCore import QRectF, Qt
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QStackedLayout, QVBoxLayout, QWidget
 
+from i18n import day_name, tr
 from modules.base import Module
 from services import tasks
 from services.weather_service import describe, search_places
@@ -73,7 +74,7 @@ class WeatherModule(Module):
         left.addLayout(now)
         self.words = label("", "strong")
         self.range = label("", "small")
-        self.place = Button("", "location", kind="ghost", icon_size=14, tip="Change place")
+        self.place = Button("", "location", kind="ghost", icon_size=14, tip=tr("Change place"))
         self.place.clicked.connect(self._search)
         left.addWidget(self.words)
         left.addWidget(self.range)
@@ -82,7 +83,7 @@ class WeatherModule(Module):
         row.addLayout(left, 4)
         right = QVBoxLayout()
         right.setSpacing(8)
-        self.mode = Segmented(["Hours", "7 days"])
+        self.mode = Segmented([tr("Hours"), tr("7 days")])
         self.mode.changed.connect(lambda _: self.refresh())
         right.addWidget(self.mode, 0, Qt.AlignmentFlag.AlignRight)
         self.forecast = Forecast()
@@ -92,9 +93,9 @@ class WeatherModule(Module):
         find = QWidget()
         box = QVBoxLayout(find)
         box.setContentsMargins(0, 0, 0, 0)
-        self.field = Field("Search for your city", "search")
+        self.field = Field(tr("Search for your city"), "search")
         self.field.submitted.connect(self._lookup)
-        self.status = label("Pick a place to see its weather. No account needed.", "small", wrap=True)
+        self.status = label(tr("Pick a place to see its weather. No account needed."), "small", wrap=True)
         self.results = QVBoxLayout()
         self.results.setSpacing(6)
         box.addWidget(self.field)
@@ -130,13 +131,13 @@ class WeatherModule(Module):
 
     def _lookup(self, text):
         if text.strip():
-            self.status.setText("Searching…")
+            self.status.setText(tr("Searching…"))
             tasks.run(lambda: search_places(text.strip()), self._found,
-                      lambda e: self.status.setText("Could not reach the weather service. Check your connection."))
+                      lambda e: self.status.setText(tr("Could not reach the weather service. Check your connection.")))
 
     def _found(self, places):
         clear_layout(self.results)
-        self.status.setText("Pick a place" if places else "No place has that name. Try the nearest city.")
+        self.status.setText(tr("Pick a place") if places else tr("No place has that name. Try the nearest city."))
         for p in places[:5]:
             b = Button(f"{p['name']}, {p['region']}" if p["region"] else p["name"], "location", icon_size=14)
             b.clicked.connect(lambda _=False, p=p: self._pick(p))
@@ -156,8 +157,8 @@ class WeatherModule(Module):
             clear_layout(self.message_box)
             failed = self.service.error
             self.message_box.addWidget(empty_state(
-                "weather", failed or "Loading the weather", "Check your connection, then try again." if failed else
-                place["name"], "Try again" if failed else None, self.service.refresh))
+                "weather", failed or tr("Loading the weather"), tr("Check your connection, then try again.") if failed else
+                place["name"], tr("Try again") if failed else None, self.service.refresh))
             self.stack.setCurrentIndex(2)
         else:
             self.stack.setCurrentIndex(0)
@@ -166,7 +167,8 @@ class WeatherModule(Module):
             self.temp.setText(f"{d['temp']:.0f}°")
             self.words.setText(words)
             today = d["days"][0]
-            self.range.setText(f"{today['max']:.0f}° / {today['min']:.0f}°, feels {d['feels']:.0f}°")
+            self.range.setText(tr("{high}° / {low}°, feels {feels}°", high=f"{today['max']:.0f}",
+                                  low=f"{today['min']:.0f}", feels=f"{d['feels']:.0f}"))
             self.place.setText(place["name"])
             self.place.updateGeometry()
             if self.mode.index == 0:
@@ -175,7 +177,7 @@ class WeatherModule(Module):
                                           describe(h["code"], h["day"])[1], f"{h['temp']:.0f}°", "", h["rain"])
                                          for h in d["hours"][1:7]])
             else:
-                self.forecast.set_cells([(datetime.fromisoformat(x["date"]).strftime("%a"), describe(x["code"])[1],
+                self.forecast.set_cells([(day_name(datetime.fromisoformat(x["date"]), short=True), describe(x["code"])[1],
                                           f"{x['max']:.0f}°", f"{x['min']:.0f}°", x["rain"]) for x in d["days"]])
         self.height_changed.emit()
         self.state_changed.emit()

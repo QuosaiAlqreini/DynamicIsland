@@ -5,9 +5,10 @@ from datetime import datetime
 from PyQt6.QtCore import QRectF, Qt
 from PyQt6.QtGui import QColor, QFontMetricsF, QPen
 
+from i18n import day_name, tr
 from styles import theme
 from ui import icons
-from ui.widgets import BOLD, clock, font, paint_bars, paint_tile, paint_well, rounded
+from ui.widgets import BOLD, LEFT, clock, font, paint_bars, paint_tile, paint_well, rounded
 
 HEIGHT, ALERT_HEIGHT = 40, 64
 MIN_WIDTH, MAX_WIDTH, ALERT_MAX = 132, 380, 460
@@ -26,19 +27,19 @@ def content(hub, alert=None, volume=None):
     if volume:
         level, muted = volume
         return {"key": "volume", "icon": "mute" if muted else "volume", "tint": theme()["text"], "title": "",
-                "level": 0 if muted else level, "right": "Muted" if muted else f"{level * 100:.0f}%", "module": "tools"}
+                "level": 0 if muted else level, "right": tr("Muted") if muted else f"{level * 100:.0f}%", "module": "tools"}
     off = hub.config.get("disabled_modules")
     session = hub.agents.current() if "agents" not in off else None
     if hub.agents.permissions or (session and session["state"] == "waiting"):
         n = len(hub.agents.permissions)
-        return {"key": "waiting", "icon": "warning", "tint": theme()["warning"], "title": "Waiting for you",
+        return {"key": "waiting", "icon": "warning", "tint": theme()["warning"], "title": tr("Waiting for you"),
                 "sub": session["project"] if session else "Claude Code", "right": str(n) if n > 1 else "",
                 "module": "agents"}
     items = hub.activities.ordered() if "activities" not in off else []
     if items:
         a = items[0]
         return {"key": f"activity{a['id']}", "icon": a["icon"], "tint": resolve(a["color"]), "module": "activities",
-                "title": a["title"] or "In progress", "level": a["progress"],
+                "title": a["title"] or tr("In progress"), "level": a["progress"],
                 "right": f"{a['progress'] * 100:.0f}%" if a["progress"] is not None else ""}
     if session:
         return {"key": f"agent{session['id']}", "icon": "agents", "tint": "#e0855f", "title": session["project"],
@@ -50,7 +51,7 @@ def content(hub, alert=None, volume=None):
     now = datetime.now()
     if not hub.config.get("clock_at_rest"):
         return {"key": "line", "line": True, "module": None}
-    return {"key": "clock", "clock": hub.time_text(now), "date": f"{now:%a} {now.day}", "module": None,
+    return {"key": "clock", "clock": hub.time_text(now), "date": f"{day_name(now, short=True)} {now.day}", "module": None,
             "quiet": hub.alerts.is_quiet()}
 
 
@@ -78,7 +79,7 @@ def size(c):
 
 def paint(p, r, c, phase=0.0, amount=.7):
     t = theme()
-    left, mid = Qt.AlignmentFlag.AlignVCenter, Qt.AlignmentFlag.AlignCenter
+    left, mid = LEFT, Qt.AlignmentFlag.AlignCenter
 
     def text(s, box, px, ink, weight=BOLD, flags=left):
         f = font(px, weight)
@@ -145,6 +146,8 @@ def bubbles(hub):
         out["right"] = {"module": "inbox", "kind": "count"}
     elif hub.system.stats.get("battery_percent") is not None and "system" not in off:
         out["right"] = {"module": "system", "kind": "battery"}
+    elif hub.bluetooth.lowest() and "devices" not in off:
+        out["right"] = {"module": "devices", "kind": "device"}
     return out
 
 
@@ -164,15 +167,20 @@ def paint_bubble(p, r, kind, hub):
         p.setBrush(QColor(t["danger"]))
         p.drawEllipse(QRectF(r.right() - 15, r.top() + 5, 9, 9))
     else:
-        s = hub.system.stats
-        pct, ring = s["battery_percent"], r.adjusted(5, 5, -5, -5)
-        ink = t["danger"] if pct <= 20 and not s["battery_plugged"] else t["success"]
+        s, d = hub.system.stats, hub.bluetooth.lowest() if kind == "device" else None
+        if kind == "device" and not d:
+            return
+        pct, plugged = (d["battery"], False) if d else (s["battery_percent"], s["battery_plugged"])
+        ring = r.adjusted(5, 5, -5, -5)
+        ink = t["danger"] if pct <= 20 and not plugged else t["success"]
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.setPen(QPen(QColor(t["well"]), 3))
         p.drawEllipse(ring)
         p.setPen(QPen(QColor(ink), 3, cap=Qt.PenCapStyle.RoundCap))
         p.drawArc(ring, 90 * 16, -int(pct / 100 * 360 * 16))
-        if s["battery_plugged"]:
+        if d:
+            icons.draw(p, d["kind"], t["text"], r.center().x() - 7, r.center().y() - 7, 14)
+        elif plugged:
             icons.draw(p, "charging", ink, r.center().x() - 7, r.center().y() - 7, 14)
         else:
             p.setPen(QColor(t["text"]))

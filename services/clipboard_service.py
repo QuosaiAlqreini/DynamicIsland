@@ -5,6 +5,7 @@ from PyQt6.QtCore import QMimeData, QObject, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QGuiApplication, QPixmap
 
 from config import ConfigManager
+from i18n import tr
 
 SECRET = ("ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore")
 LIMIT = 20
@@ -63,7 +64,7 @@ class ClipboardService(QObject):
         self.items = [item] + [i for i in self.items if i["key"] != item["key"]][:LIMIT - 1]
         self.changed.emit()
         if self.config.get("clipboard_alerts"):
-            title = {"text": "Copied", "image": "Picture copied", "files": "Files copied"}[item["kind"]]
+            title = {"text": tr("Copied"), "image": tr("Picture copied"), "files": tr("Files copied")}[item["kind"]]
             self.alerts.push(title, describe(item), "clipboard", None, "clipboard", duration=2.2, keep=False)
 
     def copy(self, item):

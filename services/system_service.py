@@ -6,6 +6,7 @@ import psutil
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 from config import ConfigManager
+from i18n import tr
 from services import tasks
 
 try:
@@ -112,8 +113,8 @@ class SystemMonitorService(QObject):
         if s["gpu_percent"] is not None:
             self.history["gpu"].append(s["gpu_percent"] / 100)
         self._watch_battery(s)
-        self._watch_load("cpu", s["cpu_percent"], "CPU")
-        self._watch_load("mem", s["mem_percent"], "Memory")
+        self._watch_load("cpu", s["cpu_percent"], tr("CPU"))
+        self._watch_load("mem", s["mem_percent"], tr("Memory"))
         self.stats_updated.emit(s)
 
     def _watch_battery(self, s):
@@ -124,11 +125,11 @@ class SystemMonitorService(QObject):
         if old is None:
             return
         if plugged != old[1]:
-            self.alerts.push("Charging" if plugged else "On battery", f"{pct}%", "charging" if plugged else "battery",
+            self.alerts.push(tr("Charging") if plugged else tr("On battery"), f"{pct}%", "charging" if plugged else "battery",
                              "success" if plugged else None, "system", duration=3, keep=False)
         for limit in (20, 10):
             if not plugged and pct <= limit < old[0]:
-                self.alerts.push("Battery is low", f"{pct}% left", "battery", "danger", "system")
+                self.alerts.push(tr("Battery is low"), tr("{n}% left", n=pct), "battery", "danger", "system")
                 break
 
     def _watch_load(self, key, value, name):
@@ -138,5 +139,7 @@ class SystemMonitorService(QObject):
         self._over[key] += 1
         if self._over[key] == SUSTAINED and self.config.get("system_alerts"):
             tasks.run(lambda: busiest(key), lambda app: self.alerts.push(
-                f"{name} has been full for {SUSTAINED} seconds", f"{app} is using the most" if app else "", "warning",
+                
+                tr("{name} has been full for {n} seconds", name=name, n=SUSTAINED),
+                tr("{name} is using the most", name=app) if app else "", "warning",
                 "warning", "system"))

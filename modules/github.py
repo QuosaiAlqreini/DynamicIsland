@@ -2,10 +2,11 @@ import time
 
 from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout
 
+from i18n import rtl, tr
 from modules.base import Module
 from services import windows_shell
 from services.github_service import KINDS, parse_repo
-from ui.widgets import Button, Card, Elided, Field, Scroll, Segmented, Tile, ago, empty_state, label
+from ui.widgets import LEFT, RIGHT, Button, Card, Elided, Field, Scroll, Segmented, Tile, ago, empty_state, label
 
 ICONS = {"pulls": "github", "issues": "issue", "commits": "commit", "releases": "tag"}
 
@@ -18,19 +19,20 @@ class GitHubModule(Module):
         super().__init__(hub)
         self.service, self.kind, self.open_repo = hub.github, "pulls", None
         head = QHBoxLayout()
-        self.tabs = Segmented([("github", "Pull requests"), ("issue", "Issues"), ("commit", "Commits"), ("tag", "Releases")])
+        self.tabs = Segmented([("github", tr("Pull requests")), ("issue", tr("Issues")), ("commit", tr("Commits")), ("tag", tr("Releases"))])
         self.tabs.changed.connect(self._pick)
-        self.updated = label("", "small")
-        self.reload = Button(icon="sync", tip="Refresh", size=32, kind="ghost", icon_size=15)
+        self.updated = Elided("", "small")
+        self.updated.setAlignment(LEFT if rtl() else RIGHT)
+        self.reload = Button(icon="sync", tip=tr("Refresh"), size=32, kind="ghost", icon_size=15)
         self.reload.clicked.connect(self.service.refresh)
         head.addWidget(self.tabs)
-        head.addStretch()
-        head.addWidget(self.updated)
+        head.addSpacing(12)
+        head.addWidget(self.updated, 1)
         head.addWidget(self.reload)
         self.box.addLayout(head)
         self.list = Scroll(spacing=6)
         self.box.addWidget(self.list, 1)
-        self.field = Field("Follow a repository: owner/name", "plus")
+        self.field = Field(tr("Follow a repository: owner/name"), "plus")
         self.field.submitted.connect(self._follow)
         self.box.addWidget(self.field)
         self.service.changed.connect(self.refresh)
@@ -53,7 +55,7 @@ class GitHubModule(Module):
     def _follow(self, text):
         repo, repos = parse_repo(text), self.config.get("github_repos")
         if not repo:
-            self.updated.setText("Write it as owner/name")
+            self.updated.setText(tr("Write it as owner/name"))
         elif repo.lower() not in [r.lower() for r in repos]:
             self.field.edit.clear()
             self.service.set_repos(repos + [repo])
@@ -67,7 +69,7 @@ class GitHubModule(Module):
 
     def refresh(self):
         s, repos = self.service, self.config.get("github_repos")
-        self.updated.setText("Updating…" if s.loading else f"Updated {ago(time.time() - s.updated)}" if s.updated and repos else "")
+        self.updated.setText(tr("Updating…") if s.loading else tr("Updated {ago}", ago=ago(time.time() - s.updated)) if s.updated and repos else "")
         self.list.clear()
         for repo in repos:
             rows, error = self._rows(repo), s.errors.get(repo)
@@ -79,14 +81,14 @@ class GitHubModule(Module):
             col.setSpacing(0)
             col.addWidget(Elided(repo, "strong"))
             text = error or (f"{rows[0]['ref']}  {rows[0]['title']}" if rows else
-                             "Loading…" if self.kind not in s.data.get(repo, {}) else "Nothing open" if
-                             self.kind in ("pulls", "issues") else "Nothing yet")
+                             tr("Loading…") if self.kind not in s.data.get(repo, {}) else tr("Nothing open") if
+                             self.kind in ("pulls", "issues") else tr("Nothing yet"))
             col.addWidget(Elided(text, "danger" if error else "small"))
             card.box.addLayout(col, 1)
             if rows and self.kind in ("pulls", "issues"):
                 card.box.addWidget(label("30+" if len(rows) >= 30 else str(len(rows)), "strong"))
-            for icon, tip, fn in (("right", "Open on GitHub", lambda r=repo: windows_shell.open_url(f"https://github.com/{r}")),
-                                  ("close", "Stop following", lambda r=repo: s.set_repos([x for x in repos if x != r]))):
+            for icon, tip, fn in (("right", tr("Open on GitHub"), lambda r=repo: windows_shell.open_url(f"https://github.com/{r}")),
+                                  ("close", tr("Stop following"), lambda r=repo: s.set_repos([x for x in repos if x != r]))):
                 b = Button(icon=icon, tip=tip, kind="ghost", size=30, icon_size=14)
                 b.clicked.connect(lambda _=False, f=fn: f())
                 card.box.addWidget(b)
@@ -106,6 +108,6 @@ class GitHubModule(Module):
         if repos:
             self.list.box.addStretch()
         else:
-            self.list.box.addWidget(empty_state("github", "Follow your repositories", "Public ones need no account. "
-                                                "Private ones use your GitHub CLI login."))
+            self.list.box.addWidget(empty_state("github", tr("Follow your repositories"), tr(
+                "Public ones need no account. Private ones use your GitHub CLI login.")))
         self.height_changed.emit()

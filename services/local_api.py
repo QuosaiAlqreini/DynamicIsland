@@ -14,6 +14,7 @@ from urllib.parse import unquote, urlsplit
 from PyQt6.QtCore import QObject
 
 from config import APP_VERSION
+from i18n import tr
 from services import tasks
 from services.activities import parse
 
@@ -71,7 +72,7 @@ class LocalAPI(QObject):
         try:
             self.server = ThreadingHTTPServer(("127.0.0.1", port), self._handler())
         except OSError as e:
-            self.error = f"Port {port} is taken: {e.strerror or e}"
+            self.error = tr("Port {port} is taken: {reason}", port=port, reason=e.strerror or e)
             return False
         self.server.daemon_threads = True
         self.error = ""

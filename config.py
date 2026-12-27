@@ -3,16 +3,17 @@ import json
 import os
 from pathlib import Path
 
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.1.0"  # raising this on the main branch is what offers people an update
 CONFIG_DIR = Path.home() / ".dynamic_island"
 CONFIG_FILE = CONFIG_DIR / "config.json"
 
 ALL_MODULES = [
-    "music", "agents", "ask", "weather", "calendar", "system", "activities", "inbox",
+    "music", "agents", "ask", "weather", "calendar", "system", "devices", "activities", "inbox",
     "shelf", "clipboard", "github", "hydration", "tools",
 ]
 
 DEFAULT_CONFIG = {
+    "language": "",  # empty: the language of Windows
     # Look
     "theme": "obsidian",
     "rim": "hairline",
@@ -42,7 +43,7 @@ DEFAULT_CONFIG = {
     "quiet_allow_permissions": True,
     # Modules
     "module_order": list(ALL_MODULES),
-    "pinned_modules": ["music", "agents", "ask", "weather", "calendar", "system", "tools"],
+    "pinned_modules": ["music", "agents", "ask", "weather", "calendar", "system", "devices", "tools"],
     "disabled_modules": [],
     "last_module": "music",
     "lyrics_enabled": False,
@@ -62,8 +63,14 @@ DEFAULT_CONFIG = {
     "clipboard_alerts": True,
     "shelf_items": [],
     "system_alerts": True,
+    "bluetooth_alerts": True,
+    "bluetooth_battery_alerts": True,
     "agent_alerts": True,
     "local_api_enabled": True,
+    # Updates
+    "update_check": True,
+    "update_auto": False,
+    "update_seen": "",
     # AI
     "ai_provider": "gemini",
     "gemini_api_key": "",

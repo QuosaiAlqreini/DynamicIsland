@@ -3,9 +3,11 @@ from PyQt6.QtCore import QRectF, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFontMetricsF
 from PyQt6.QtWidgets import QAbstractButton, QGridLayout, QHBoxLayout, QWidget
 
+from i18n import rtl, tr
 from styles import theme
 from ui import icons
-from ui.widgets import BOLD, Button, Card, Tile, clear_layout, color, font, label, paint_raised, painter, rounded
+from ui.widgets import (BOLD, LEFT, RIGHT, Button, Card, Elided, Tile, clear_layout, color, font, paint_raised, painter,
+                        rounded)
 
 
 class Tab(QAbstractButton):
@@ -13,8 +15,8 @@ class Tab(QAbstractButton):
         super().__init__()
         self.module, self.dots, self.active = module, dots, False
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip(module.title)
-        self.setAccessibleName(module.title)
+        self.setToolTip(tr(module.title))
+        self.setAccessibleName(tr(module.title))
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
 
     def set_active(self, on):
@@ -27,7 +29,7 @@ class Tab(QAbstractButton):
             return QSize(26 if self.active else 16, 34)
         if not self.active:
             return QSize(36, 34)
-        return QSize(int(QFontMetricsF(font(13, BOLD)).horizontalAdvance(self.module.title)) + 50, 34)
+        return QSize(int(QFontMetricsF(font(13, BOLD)).horizontalAdvance(tr(self.module.title))) + 50, 34)
 
     minimumSizeHint = sizeHint
 
@@ -52,11 +54,15 @@ class Tab(QAbstractButton):
             p.fillPath(rounded(r, 11), color("#000" if t["light"] else "#fff", .08))
         ink = tint if self.active and not t["light"] else t["text"] if self.active or self.underMouse() else t["muted"]
         x = r.left() + (11 if self.active else (r.width() - 18) / 2)
+        if self.active and rtl():
+            x = r.right() - 29
         icons.draw(p, self.module.icon, QColor(ink).name(), x, r.center().y() - 9, 18)
         if self.active:
             p.setFont(font(13, BOLD))
             p.setPen(QColor(t["text"]))
-            p.drawText(QRectF(x + 26, r.top(), r.width(), r.height()), Qt.AlignmentFlag.AlignVCenter, self.module.title)
+            box = QRectF(r.left(), r.top(), r.width() - 37, r.height()) if rtl() else QRectF(x + 26, r.top(), r.width() - 37, r.height())
+            p.drawText(box, RIGHT if rtl() else LEFT, QFontMetricsF(p.font()).elidedText(
+                tr(self.module.title), Qt.TextElideMode.ElideRight, r.width() - 41))
         elif busy:
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(t["success"]))
@@ -79,9 +85,9 @@ class NavBar(QWidget):
         self.row.setSpacing(2)
         row.addLayout(self.row)
         row.addStretch()
-        self.grid = Button(icon="grid", tip="All modules", kind="ghost", size=34)
-        self.gear = Button(icon="settings", tip="Settings", kind="ghost", size=34)
-        self.keep = Button(icon="pin", tip="Keep open", kind="ghost", size=34)
+        self.grid = Button(icon="grid", tip=tr("All modules"), kind="ghost", size=34)
+        self.gear = Button(icon="settings", tip=tr("Settings"), kind="ghost", size=34)
+        self.keep = Button(icon="pin", tip=tr("Keep open"), kind="ghost", size=34)
         self.grid.setCheckable(True)
         self.keep.setCheckable(True)
         self.grid.clicked.connect(lambda: self.launcher.emit())
@@ -116,12 +122,14 @@ class Launcher(QWidget):
         self.grid = QGridLayout(self)
         self.grid.setContentsMargins(0, 0, 0, 0)
         self.grid.setSpacing(10)
+        for i in range(self.COLUMNS):
+            self.grid.setColumnStretch(i, 1)
         self.count = 0
 
     def set_modules(self, modules):
         clear_layout(self.grid)
-        items = [(m.id, m.title, m.icon, m.TINT, m.busy()) for m in modules]
-        items.append(("find", "Find on screen", "search", "warning", False))
+        items = [(m.id, tr(m.title), m.icon, m.TINT, m.busy()) for m in modules]
+        items.append(("find", tr("Find on screen"), "search", "warning", False))
         self.count = len(items)
         for i, (key, title, icon, tint, busy) in enumerate(items):
             card = Card(clickable=True, margins=(6, 10, 6, 8), spacing=1)
@@ -129,7 +137,9 @@ class Launcher(QWidget):
             card.setAccessibleName(title)
             tile = Tile(icon, 34, theme().get(tint, tint) if tint else None)
             card.box.addWidget(tile, 0, Qt.AlignmentFlag.AlignHCenter)
-            card.box.addWidget(label(title, "strong" if busy else "small", align=Qt.AlignmentFlag.AlignCenter))
+            name = Elided(title, "strong" if busy else "small")
+            name.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            card.box.addWidget(name)
             card.clicked.connect(lambda k=key: self.picked.emit(k))
             self.grid.addWidget(card, i // self.COLUMNS, i % self.COLUMNS)
 

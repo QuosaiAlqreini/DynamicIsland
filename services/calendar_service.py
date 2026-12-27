@@ -7,6 +7,7 @@ import requests
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 from config import ConfigManager
+from i18n import tr
 from services import tasks
 
 try:
@@ -67,7 +68,7 @@ class CalendarService(QObject):
             self.events, self.error = [], ""
             return self.changed.emit()
         if not HAS_ICAL:
-            self.error = "Run pip install -r requirements.txt to read calendars"
+            self.error = tr("Run pip install -r requirements.txt to read calendars")
             return self.changed.emit()
 
         def work():
@@ -107,7 +108,7 @@ class CalendarService(QObject):
             left = (e["start"] - now).total_seconds()
             if not e["all_day"] and 0 < left <= 600 and key not in self._told:
                 self._told.add(key)
-                self.alerts.push(e["title"], f"Starts in {max(1, round(left / 60))} min", "calendar", None, "calendar",
+                self.alerts.push(e["title"], tr("Starts in {n} min", n=max(1, round(left / 60))), "calendar", None, "calendar",
                                  e["call"], duration=10)
         if len(self._told) > 200:
             self._told = {k for k in self._told if k[1].timestamp() > time.time() - 86400}

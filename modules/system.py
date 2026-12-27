@@ -1,5 +1,6 @@
 from PyQt6.QtWidgets import QHBoxLayout
 
+from i18n import tr
 from modules.base import Module
 from styles import theme
 from ui.widgets import Card, Chart, Level, label
@@ -40,7 +41,7 @@ class SystemModule(Module):
         super().__init__(hub)
         row = QHBoxLayout()
         row.setSpacing(10)
-        self.cpu, self.mem, self.gpu, self.battery = Meter("CPU"), Meter("Memory"), Meter("GPU"), Meter("Battery")
+        self.cpu, self.mem, self.gpu, self.battery = Meter(tr("CPU")), Meter(tr("Memory")), Meter(tr("GPU")), Meter(tr("Battery"))
         for m in (self.cpu, self.mem, self.gpu, self.battery):
             row.addWidget(m, 1)
         self.box.addLayout(row)
@@ -71,14 +72,15 @@ class SystemModule(Module):
             return
         t, h = theme(), self.hub.system.history
         self.cpu.set(s["cpu_percent"], "", t["accent"])
-        self.mem.set(s["mem_percent"], f"{s['mem_used_gb']:.1f} of {s['mem_total_gb']:.0f} GB", t["accent2"])
+        self.mem.set(s["mem_percent"], tr("{used} of {total} GB", used=f"{s['mem_used_gb']:.1f}",
+                                               total=f"{s['mem_total_gb']:.0f}"), t["accent2"])
         self.gpu.setVisible(s["gpu_percent"] is not None)
         if s["gpu_percent"] is not None:
             self.gpu.set(s["gpu_percent"], "", t["success"])
         self.battery.setVisible(s["battery_percent"] is not None)
         if s["battery_percent"] is not None:
-            self.battery.set(s["battery_percent"], "Charging" if s["battery_plugged"] else "", t["success"])
+            self.battery.set(s["battery_percent"], tr("Charging") if s["battery_plugged"] else "", t["success"])
             self.battery.bar.tint = t["danger"] if s["battery_percent"] <= 20 else t["success"]
         self.chart.set_series([(h["mem"], t["accent2"]), (h["gpu"], t["success"]), (h["cpu"], t["accent"])])
-        self.net.setText(f"Down {rate(s['net_down'])}   Up {rate(s['net_up'])}")
-        self.up.setText(f"On for {s['uptime']}")
+        self.net.setText(tr("Down {down}   Up {up}", down=rate(s["net_down"]), up=rate(s["net_up"])))
+        self.up.setText(tr("On for {time}", time=s["uptime"]))

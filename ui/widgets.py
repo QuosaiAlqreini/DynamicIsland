@@ -6,6 +6,7 @@ from PyQt6.QtGui import (QColor, QFont, QFontMetricsF, QLinearGradient, QPainter
 from PyQt6.QtWidgets import (QAbstractButton, QComboBox, QHBoxLayout, QLabel, QLineEdit, QScrollArea, QSizePolicy, QVBoxLayout,
                              QWidget)
 
+from i18n import rtl, tr
 from styles import FONT_FAMILIES, theme
 from ui import icons
 
@@ -26,6 +27,9 @@ def font(px, weight=QFont.Weight.Normal):
 
 
 BOLD = QFont.Weight.DemiBold
+# Left stays left for painted text, also when the text is Arabic.
+LEFT = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignAbsolute | Qt.AlignmentFlag.AlignVCenter
+RIGHT = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignAbsolute | Qt.AlignmentFlag.AlignVCenter
 
 
 def rounded(rect, r):
@@ -92,6 +96,8 @@ def label(text="", role=None, wrap=False, align=None):
     w.setWordWrap(wrap)
     if align:
         w.setAlignment(align)
+    elif rtl() and role != "code":
+        w.setAlignment(RIGHT)
     return w
 
 
@@ -112,6 +118,8 @@ class Elided(QLabel):
         if role:
             self.setProperty("role", role)
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        if rtl():
+            self.setAlignment(RIGHT)
         self.setText(text)
 
     def setText(self, text):
@@ -244,16 +252,22 @@ class Button(QAbstractButton):
             p.setPen(QPen(QColor(t["accent"]), 1.6))
             p.drawPath(rounded(r.adjusted(1, 1, -1, -1), radius))
         f = font(13, BOLD)
-        tw = QFontMetricsF(f).horizontalAdvance(self.text()) if self.text() else 0
-        gap = 7 if self.icon_name and self.text() else 0
+        fm, text = QFontMetricsF(f), self.text()
+        tw = fm.horizontalAdvance(text) if text else 0
+        gap = 7 if self.icon_name and text else 0
         iw = self.icon_px if self.icon_name else 0
+        if text and tw + gap + iw > r.width() - 8:  # a long translation: the words matter more than the icon
+            gap = iw = 0
+            text = fm.elidedText(text, Qt.TextElideMode.ElideRight, r.width() - 8)
+            tw = fm.horizontalAdvance(text)
         x = r.center().x() - (tw + gap + iw) / 2
-        if self.icon_name:
-            icons.draw(p, self.icon_name, QColor(fg).name(), x, r.center().y() - iw / 2, iw)
-        if self.text():
+        icon_x, text_x = (x + tw + gap, x) if rtl() else (x, x + iw + gap)
+        if iw:
+            icons.draw(p, self.icon_name, QColor(fg).name(), icon_x, r.center().y() - iw / 2, iw)
+        if text:
             p.setFont(f)
             p.setPen(QColor(fg))
-            p.drawText(QRectF(x + iw + gap, r.top(), tw + 2, r.height()), Qt.AlignmentFlag.AlignVCenter, self.text())
+            p.drawText(QRectF(text_x, r.top(), tw + 2, r.height()), LEFT, text)
 
 
 class Toggle(QAbstractButton):
@@ -295,6 +309,8 @@ class Segmented(QWidget):
     def sizeHint(self):
         return QSize(int(sum(self._widths()) + 6), 34)
 
+    minimumSizeHint = sizeHint
+
     def set_index(self, i, notify=False):
         if i != self.index:
             self.index = i
@@ -331,7 +347,7 @@ class Segmented(QWidget):
                 icons.draw(p, ic, c, tx, r.center().y() - 7.5, 15)
                 tx += 20
             p.setPen(QColor(c))
-            p.drawText(QRectF(tx, r.top(), w, r.height()), Qt.AlignmentFlag.AlignVCenter, txt)
+            p.drawText(QRectF(tx, r.top(), w, r.height()), LEFT, txt)
             x += w
 
 
@@ -583,7 +599,8 @@ class Combo(QComboBox):
 
     def paintEvent(self, e):
         super().paintEvent(e)
-        icons.draw(painter(self), "down", theme()["muted"], self.width() - 26, self.height() / 2 - 7, 14)
+        x = 12 if self.layoutDirection() == Qt.LayoutDirection.RightToLeft else self.width() - 26
+        icons.draw(painter(self), "down", theme()["muted"], x, self.height() / 2 - 7, 14)
 
 
 class Stepper(QWidget):
@@ -595,8 +612,8 @@ class Stepper(QWidget):
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(4)
-        self.less = Button(icon="minus", tip=f"Less: {name}", size=34, icon_size=14)
-        self.more = Button(icon="plus", tip=f"More: {name}", size=34, icon_size=14)
+        self.less = Button(icon="minus", tip=tr("Less: {name}", name=name), size=34, icon_size=14)
+        self.more = Button(icon="plus", tip=tr("More: {name}", name=name), size=34, icon_size=14)
         self.text = label("", "strong", align=Qt.AlignmentFlag.AlignCenter)
         self.text.setFixedWidth(70)
         for w, n in ((self.less, -1), (self.more, 1)):
@@ -688,12 +705,12 @@ def dominant_color(pm):
 def ago(seconds):
     s = max(0, int(seconds))
     if s < 60:
-        return "now"
+        return tr("now")
     if s < 3600:
-        return f"{s // 60}m ago"
+        return tr("{n}m ago", n=s // 60)
     if s < 86400:
-        return f"{s // 3600}h ago"
-    return f"{s // 86400}d ago"
+        return tr("{n}h ago", n=s // 3600)
+    return tr("{n}d ago", n=s // 86400)
 
 
 def clock(seconds):

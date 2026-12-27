@@ -4,6 +4,7 @@ import time
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout
 
+from i18n import tr
 from modules.base import Module
 from services import windows_shell
 from services.local_api import PORT
@@ -43,13 +44,14 @@ class ActivitiesModule(Module):
                 self.list.box.addWidget(self._card(a))
             if not items:
                 self.list.box.addWidget(empty_state(
-                    "sync", "Nothing in progress", f"Scripts and builds can show their progress here. Send a POST to "
-                    f"127.0.0.1:{PORT}/activity (the README has examples).", "Try it", self._sample))
+                    "sync", tr("Nothing in progress"), tr(
+                        "Scripts and builds can show their progress here. Send a POST to {address} (the README has examples).",
+                        address=f"127.0.0.1:{PORT}/activity"), tr("Try it"), self._sample))
             else:
                 self.list.box.addStretch()
         for a in items:
             title, sub, bar, pct = self.cards[a["id"]]
-            title.setText(a["title"] or "In progress")
+            title.setText(a["title"] or tr("In progress"))
             sub.setText(a["subtitle"])
             sub.setVisible(bool(a["subtitle"]))
             if bar:
@@ -76,7 +78,7 @@ class ActivitiesModule(Module):
             bar = Level(tint=tint, thickness=7)
             col.addWidget(bar)
         card.box.addLayout(col, 1)
-        x = Button(icon="close", tip="Remove", kind="ghost", size=28, icon_size=13)
+        x = Button(icon="close", tip=tr("Remove"), kind="ghost", size=28, icon_size=13)
         x.clicked.connect(lambda: self.hub.activities.remove(a["id"]))
         card.box.addWidget(x)
         self.cards[a["id"]] = (title, sub, bar, pct)
@@ -84,7 +86,7 @@ class ActivitiesModule(Module):
 
     def _sample(self):
         from services.activities import parse
-        self.hub.activities.upsert(parse({"id": "sample", "title": "Sample build", "subtitle": "Goes away in 15 seconds",
+        self.hub.activities.upsert(parse({"id": "sample", "title": tr("Sample build"), "subtitle": tr("Goes away in 15 seconds"),
                                           "icon": "code", "progress": .4, "duration": 15}))
 
 
@@ -95,9 +97,9 @@ class InboxModule(Module):
         super().__init__(hub)
         head = QHBoxLayout()
         self.count = label("", "small")
-        clear = Button("Clear", kind="ghost")
+        clear = Button(tr("Clear"), kind="ghost")
         clear.clicked.connect(hub.alerts.clear)
-        self.focus = Button("Focus mode", "moon", icon_size=15, tip="Hold alerts until you turn this off")
+        self.focus = Button(tr("Focus mode"), "moon", icon_size=15, tip=tr("Hold alerts until you turn this off"))
         self.focus.setCheckable(True)
         self.focus.clicked.connect(hub.alerts.set_focus_mode)
         head.addWidget(self.count)
@@ -124,8 +126,8 @@ class InboxModule(Module):
     def refresh(self):
         a = self.hub.alerts
         self.focus.setChecked(bool(self.config.get("focus_mode")))
-        self.count.setText("Quiet: alerts wait until later" if a.is_quiet() else
-                           f"{len(a.history)} recent" if a.history else "")
+        self.count.setText(tr("Quiet: alerts wait until later") if a.is_quiet() else
+                           tr("{n} recent", n=len(a.history)) if a.history else "")
         self.list.clear()
         for x in a.history:
             card = Card(horizontal=True, spacing=12, margins=(11, 7, 14, 7), clickable=True, radius=14)
@@ -143,7 +145,7 @@ class InboxModule(Module):
         if a.history:
             self.list.box.addStretch()
         else:
-            self.list.box.addWidget(empty_state("bell", "No alerts yet", "Finished agents, rain, new pull requests and "
-                                                "messages from your scripts are kept here."))
+            self.list.box.addWidget(empty_state("bell", tr("No alerts yet"), tr(
+                "Finished agents, rain, new pull requests and messages from your scripts are kept here.")))
         self.height_changed.emit()
         self.state_changed.emit()

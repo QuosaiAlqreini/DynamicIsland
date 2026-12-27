@@ -1,9 +1,13 @@
+import subprocess
 import sys
+from pathlib import Path
 
 from PyQt6.QtCore import QRectF, Qt
 from PyQt6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPixmap
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
+import i18n
+from config import ConfigManager
 from hub import Hub
 from island_window import DynamicIslandWindow
 from services import tasks
@@ -38,13 +42,17 @@ class App:
         self.qt.setApplicationName("Dynamic Island for Windows")
         self.qt.setWindowIcon(app_icon())
         self.qt.setQuitOnLastWindowClosed(False)
+        i18n.load(ConfigManager().get("language"))
+        self.qt.setLayoutDirection(i18n.direction())
         tasks.init()
+        self.restarting = False
         self.hub = Hub()
         self.island = DynamicIslandWindow(self.hub)
         self.finder = Finder()
         self.settings = None
         self.hub.settings_requested.connect(self.open_settings)
         self.hub.find_requested.connect(self.finder.open)
+        self.hub.restart_requested.connect(self._restart)
 
         self.hub.hotkeys = self.hotkeys = Hotkeys()
         self.qt.installNativeEventFilter(self.hotkeys.filter)
@@ -87,6 +95,10 @@ class App:
     def _settings_closed(self):
         self.settings = None
 
+    def _restart(self):
+        self.restarting = True
+        self.qt.quit()
+
     def _quit(self):
         self.hotkeys.unregister()
         self.hub.ai.stop()
@@ -96,7 +108,11 @@ class App:
         self.island.show()
         self.tray.show()
         self.hub.start()
-        return self.qt.exec()
+        code = self.qt.exec()
+        if self.restarting:  # only now, so that the shortcuts and the port are free again
+            self.tray.hide()
+            subprocess.Popen([sys.executable, str(Path(__file__).resolve())], cwd=Path(__file__).resolve().parent)
+        return code
 
 
 if __name__ == "__main__":

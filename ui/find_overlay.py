@@ -3,6 +3,7 @@ from PyQt6.QtCore import QObject, QRectF, Qt, QTimer
 from PyQt6.QtGui import QColor, QCursor, QGuiApplication, QPen
 from PyQt6.QtWidgets import QHBoxLayout, QWidget
 
+from i18n import tr
 from services import tasks
 from services.find_service import find_matches, read_image
 from styles import stylesheet, theme
@@ -43,14 +44,14 @@ class Bar(QWidget):
         row = QHBoxLayout(self)
         row.setContentsMargins(44, 26, 40, 42)
         row.setSpacing(6)
-        self.field = Field("Find on screen", "search")
+        self.field = Field(tr("Find on screen"), "search")
         self.field.edit.textChanged.connect(finder.search)
         self.count = label("", "small")
         row.addWidget(self.field, 1)
         row.addWidget(self.count)
-        for icon, tip, fn in (("left", "Previous (Shift+Enter)", lambda: finder.step(-1)),
-                              ("right", "Next (Enter)", lambda: finder.step(1)),
-                              ("sync", "Read the screen again", finder.read), ("close", "Close (Esc)", finder.close)):
+        for icon, tip, fn in (("left", tr("Previous (Shift+Enter)"), lambda: finder.step(-1)),
+                              ("right", tr("Next (Enter)"), lambda: finder.step(1)),
+                              ("sync", tr("Read the screen again"), finder.read), ("close", tr("Close (Esc)"), finder.close)):
             b = Button(icon=icon, tip=tip, kind="ghost", size=32, icon_size=15)
             b.clicked.connect(lambda _=False, f=fn: f())
             row.addWidget(b)
@@ -106,7 +107,7 @@ class Finder(QObject):
         self.bar.show()
         self.bar.activateWindow()
         self.bar.field.edit.setFocus()
-        self.bar.count.setText("Reading…")
+        self.bar.count.setText(tr("Reading…"))
         for screen, img in shots:
             scale = img.width() / max(1, screen.geometry().width())
             tasks.run(lambda i=img: read_image(i), lambda lines, s=screen, k=scale: self._read(job, s, k, lines),
@@ -120,7 +121,7 @@ class Finder(QObject):
 
     def _failed(self, job, e):
         if job == self.job and self.bar:
-            self.bar.count.setText("Unavailable")
+            self.bar.count.setText(tr("Unavailable"))
             self.bar.count.setToolTip(str(e))
             self.bar.field.edit.setPlaceholderText(str(e))
 
@@ -137,7 +138,7 @@ class Finder(QObject):
         if not self.lines:
             return
         n = len(self.matches)
-        self.bar.count.setText(f"{self.index + 1} of {n}" if self.index >= 0 else f"{n} found" if text.strip() else "")
+        self.bar.count.setText(tr("{i} of {n}", i=self.index + 1, n=n) if self.index >= 0 else tr("{n} found", n=n) if text.strip() else "")
 
     def step(self, n):
         if not self.matches:

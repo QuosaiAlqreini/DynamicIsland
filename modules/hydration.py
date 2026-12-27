@@ -2,6 +2,7 @@ from PyQt6.QtCore import QRectF
 from PyQt6.QtGui import QColor, QLinearGradient, QPainterPath
 from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
+from i18n import tr
 from modules.base import Module
 from ui.widgets import Button, clock, label, paint_well, painter
 
@@ -65,9 +66,9 @@ class HydrationModule(Module):
         row.addLayout(left, 1)
         right = QVBoxLayout()
         right.setSpacing(8)
-        self.drink = Button("I had a glass", "drop", kind="accent")
+        self.drink = Button(tr("I had a glass"), "drop", kind="accent")
         self.drink.clicked.connect(lambda: self.service.drink())
-        self.undo = Button("Undo", kind="ghost")
+        self.undo = Button(tr("Undo"), kind="ghost")
         self.undo.clicked.connect(lambda: self.service.drink(-1))
         self.toggle = Button("")
         self.toggle.clicked.connect(lambda: self.service.set_enabled(not self.service.enabled))
@@ -82,9 +83,11 @@ class HydrationModule(Module):
     def refresh(self):
         s, goal = self.service, self.config.get("hydration_goal")
         litres = max(0, goal - s.count) * self.config.get("hydration_glass_ml") / 1000
-        self.big.setText(f"{s.count} of {goal} glasses")
-        goal_text = "Goal reached" if s.count >= goal else f"{litres:.2g} L to go"
-        self.note.setText(f"{goal_text}  ·  next reminder in {clock(s.left())}" if s.enabled and s.count < goal else goal_text)
-        self.toggle.setText("Pause reminders" if s.enabled else "Remind me")
+        self.big.setText(tr("{n} of {goal} glasses", n=s.count, goal=goal))
+        goal_text = tr("Goal reached") if s.count >= goal else tr("{n} L to go", n=f"{litres:.2g}")
+        self.note.setText(
+                          tr("{text}  ·  next reminder in {time}", text=goal_text, time=clock(s.left()))
+                          if s.enabled and s.count < goal else goal_text)
+        self.toggle.setText(tr("Pause reminders") if s.enabled else tr("Remind me"))
         self.undo.setEnabled(s.count > 0)
         self.glasses.set(s.count, goal)

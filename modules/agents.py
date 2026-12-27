@@ -4,6 +4,7 @@ from PyQt6.QtCore import QRectF, Qt, QTimer
 from PyQt6.QtGui import QColor, QLinearGradient
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
+from i18n import day_name, tr
 from modules.base import Module
 from services.agents_service import describe_tool
 from styles import theme
@@ -43,7 +44,7 @@ class DayBars(QWidget):
         step = self.width() / len(self.days)
         h = self.height() - 20
         p.setFont(font(11))
-        for i, (name, n) in enumerate(self.days):
+        for i, (day, n) in enumerate(self.days):
             today = i == len(self.days) - 1
             slot = QRectF(i * step + (step - 18) / 2, 0, 18, h)
             paint_well(p, slot, 6)
@@ -56,7 +57,7 @@ class DayBars(QWidget):
                 g.setColorAt(1, base.darker(112) if today else base.darker(170))
                 p.fillPath(rounded(r, 6), g)
             p.setPen(QColor(t["text"] if today else t["muted"]))
-            p.drawText(QRectF(i * step, h + 3, step, 17), Qt.AlignmentFlag.AlignCenter, name)
+            p.drawText(QRectF(i * step, h + 3, step, 17), Qt.AlignmentFlag.AlignCenter, day_name(day, short=True))
 
 
 class SessionRow(QWidget):
@@ -107,10 +108,11 @@ class PermissionCard(Card):
         self.tint = theme()["warning"]
         p = request.payload
         args = p.get("tool_input") if isinstance(p.get("tool_input"), dict) else {}
-        name = str(p.get("tool_name") or "a tool")
+        name = str(p.get("tool_name") or tr("a tool"))
         project = str(p.get("cwd") or "").replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
-        self.box.addWidget(label(f"Claude Code wants to use {name.split('__')[-1]}" + (f" in {project}" if project else ""),
-                                 "strong"))
+        tool = name.split("__")[-1]
+        self.box.addWidget(label(tr("Claude Code wants to use {tool} in {project}", tool=tool, project=project) if project else
+                                 tr("Claude Code wants to use {tool}", tool=tool), "strong"))
         # Show the whole command: nobody should approve something they cannot read.
         detail = args.get("command") or args.get("file_path") or args.get("url") or describe_tool(name, args)
         text = label(str(detail), "code", wrap=True)
@@ -123,9 +125,9 @@ class PermissionCard(Card):
         row = QHBoxLayout()
         row.setSpacing(8)
         row.addStretch()
-        choices = [("Deny", "plain", "deny"), ("Allow", "accent", "allow")]
+        choices = [(tr("Deny"), "plain", "deny"), (tr("Allow"), "accent", "allow")]
         if request.suggestions():
-            choices.insert(1, ("Always allow", "plain", "always"))
+            choices.insert(1, (tr("Always allow"), "plain", "always"))
         for text, kind, answer in choices:
             b = Button(text, kind=kind)
             b.clicked.connect(lambda _=False, a=answer: request.resolve(a))
@@ -222,8 +224,9 @@ class AgentsModule(Module):
                 self.permission_box.addWidget(card)
         u = a.usage.get(self.kind)
         if u:
-            self.total.setText(f"{compact(u['today'])} tokens today")
-            self.detail.setText(f"{u['responses']} responses, {compact(u['last_5h'])} in the last 5h")
+            self.total.setText(tr("{n} tokens today", n=compact(u["today"])))
+            self.detail.setText(tr("{n} responses, {tokens} in the last 5h", n=u["responses"],
+                                   tokens=compact(u["last_5h"])))
             self.bars.set_days(u["days"])
         self._show_limits(a.limits if self.kind == "codex" else {})
         sessions = self._sessions()
@@ -235,8 +238,8 @@ class AgentsModule(Module):
             for r in self.rows:
                 self.list.box.addWidget(r)
             if not sessions:
-                self.list.box.addWidget(empty_state("agents", f"No {NAMES[self.kind]} sessions today",
-                                                    "They show up here as soon as you start one."))
+                self.list.box.addWidget(empty_state("agents", tr("No {name} sessions today", name=NAMES[self.kind]),
+                                                    tr("They show up here as soon as you start one.")))
             else:
                 self.list.box.addStretch()
         else:
@@ -256,8 +259,8 @@ class AgentsModule(Module):
             minutes, used = item.get("window_minutes") or 0, item["used_percent"]
             if (item.get("resets_at") or now + 1) < now:
                 used = 0
-            name = "Week" if minutes >= 7 * 1440 else f"{round(minutes / 60)}h" if minutes else "Limit"
-            text.setText(f"{name} · {used:.0f}% used")
+            name = tr("Week") if minutes >= 7 * 1440 else f"{round(minutes / 60)}h" if minutes else tr("Limit")
+            text.setText(tr("{name} · {n}% used", name=name, n=f"{used:.0f}"))
             set_role(text, "warning" if used >= 80 else "small")
             bar.tint = theme()["warning"] if used >= 80 else None
             bar.set_value(used / 100)

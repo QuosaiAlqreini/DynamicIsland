@@ -217,6 +217,45 @@
       "priority": 16,
       "passes": true,
       "notes": "Checked with tests/ and tools/preview.py on Linux. Not yet run on Windows."
+    },
+    {
+      "id": "US-017",
+      "title": "Bluetooth alerts and batteries",
+      "description": "Show connected Bluetooth devices with their battery, and alert on changes.",
+      "acceptanceCriteria": [
+        "Alerts when a device connects or disconnects, after two scans agree",
+        "Low battery alerts once at 20% and once at 10%",
+        "Devices that report no battery say so"
+      ],
+      "priority": 17,
+      "passes": true,
+      "notes": "Checked with tests/ and tools/preview.py on Linux. The Windows Bluetooth calls have not run on Windows yet."
+    },
+    {
+      "id": "US-018",
+      "title": "Updates",
+      "description": "Find a newer version on GitHub and install it from Settings.",
+      "acceptanceCriteria": [
+        "A copy with changes of its own is never touched",
+        "Packages install before any file changes",
+        "A failed file update puts the old files back"
+      ],
+      "priority": 18,
+      "passes": true,
+      "notes": "Checked with tests/ and tools/preview.py on Linux. The version check and the download were tried against GitHub."
+    },
+    {
+      "id": "US-019",
+      "title": "Translations",
+      "description": "Spanish, French, German, Brazilian Portuguese and Arabic.",
+      "acceptanceCriteria": [
+        "Follows the language of Windows, and Settings can change it",
+        "Tests fail when a text has no translation",
+        "Arabic is laid out from right to left"
+      ],
+      "priority": 19,
+      "passes": true,
+      "notes": "Checked with tests/ and tools/preview.py on Linux. Translations have not been read by native speakers."
     }
   ]
 }

@@ -6,6 +6,7 @@ import subprocess
 from PyQt6.QtCore import QObject, pyqtSignal
 from PyQt6.QtGui import QGuiApplication, QPixmap
 
+from i18n import tr
 from config import ConfigManager
 from services import local_api, windows_shell
 from services.activities import ActivityStore
@@ -13,6 +14,7 @@ from services.agents_service import AgentsService
 from services.ai_service import AIService
 from services.alerts import AlertCenter
 from services.audio_service import AudioService
+from services.bluetooth_service import BluetoothService
 from services.calendar_service import CalendarService
 from services.clipboard_service import ClipboardService
 from services.github_service import GitHubService
@@ -21,6 +23,7 @@ from services.lyrics_service import LyricsService
 from services.media_service import MediaService
 from services.system_service import SystemMonitorService
 from services.taskbar_service import TaskbarService
+from services.update_service import UpdateService
 from services.weather_service import WeatherService
 
 TEXT_LIMIT = 200_000
@@ -34,6 +37,7 @@ class Hub(QObject):
     shelve_requested = pyqtSignal(list)
     look_changed = pyqtSignal()
     modules_changed = pyqtSignal()
+    restart_requested = pyqtSignal()
 
     def __init__(self):
         super().__init__()
@@ -45,6 +49,8 @@ class Hub(QObject):
         self.audio = AudioService()
         self.lyrics = LyricsService(self.media)
         self.system = SystemMonitorService(self.alerts)
+        self.bluetooth = BluetoothService(self.alerts)
+        self.updates = UpdateService(self.alerts)
         self.weather = WeatherService(self.alerts)
         self.calendar = CalendarService(self.alerts)
         self.github = GitHubService(self.alerts)
@@ -57,7 +63,7 @@ class Hub(QObject):
 
     def start(self):
         for s in (self.media, self.audio, self.system, self.weather, self.calendar, self.github, self.clipboard,
-                  self.hydration, self.agents):
+                  self.hydration, self.agents, self.bluetooth, self.updates):
             s.start()
         if self.config.get("local_api_enabled"):
             self.api.start()
@@ -81,6 +87,8 @@ class Hub(QObject):
     def open_alert(self, alert):
         if alert.get("action"):
             windows_shell.open_url(alert["action"])
+        elif str(alert.get("module")).startswith("settings:"):
+            self.settings_requested.emit(alert["module"].split(":")[1])
         elif alert.get("module"):
             self.open_requested.emit(alert["module"])
 
@@ -106,4 +114,4 @@ class Hub(QObject):
         if item["kind"] == "files":
             self.ask_about_file(item["files"][0])
         else:
-            self.ask_requested.emit("what you copied", item.get("text"), item.get("pixmap"))
+            self.ask_requested.emit(tr("what you copied"), item.get("text"), item.get("pixmap"))
