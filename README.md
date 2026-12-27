@@ -58,7 +58,7 @@ Reorder, pin or turn off any of them in **Settings > Modules**. The grid button 
 |---|---|
 | Open | Hover over the pill (or click, if you turn hovering off) |
 | Keep it open | The pin button |
-| Move it | Drag the pill along the edge. It snaps to the center. |
+| Move it | Drag the pill up, down or along the edge. It sticks to the top edge and to the center. |
 | Ask AI | `Ctrl+Alt+Space` |
 | Find on screen | `Ctrl+Alt+F` |
 | Hide or show | `Ctrl+Alt+I` |

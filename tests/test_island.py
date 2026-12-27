@@ -179,3 +179,68 @@ def test_find_overlay_opens_without_ocr(island, spin):
     assert spin(lambda: f.bar.count.text() == "Unavailable")
     f.close()
     time.sleep(.01)
+
+
+def pull(island, dx, dy):
+    """Drag the closed island with the left mouse button. Returns where its top edge ends up on the screen."""
+    from PyQt6.QtCore import QEvent, QPointF, Qt
+    from PyQt6.QtGui import QMouseEvent
+    at = island.island_rect().center()
+    start = QPointF(island.mapToGlobal(at.toPoint()))
+    left, none = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
+    key = Qt.KeyboardModifier.NoModifier
+    end = start + QPointF(dx, dy)
+    island.mousePressEvent(QMouseEvent(QEvent.Type.MouseButtonPress, at, start, left, left, key))
+    island.mouseMoveEvent(QMouseEvent(QEvent.Type.MouseMove, at, end, none, left, key))
+    island.mouseReleaseEvent(QMouseEvent(QEvent.Type.MouseButtonRelease, at, end, left, none, key))
+    return island.y() + island.island_rect().top() - island.target_screen().geometry().top()
+
+
+def test_it_can_be_dragged_up_and_down(island):
+    island.finish()
+    assert pull(island, 0, 40) == 48
+    assert pull(island, 0, -20) == 28
+    assert pull(island, 0, -27) == 0 and island.config.get("anchor_top_offset") == 0  # sticks to the edge
+    assert pull(island, 0, 500) == 100
+    height = island.height()
+    island.expand("agents")
+    island.finish()
+    assert island.island_rect().bottom() <= height  # a panel still fits when the island hangs low
+    island.collapse()
+    island.finish()
+    island._recenter()
+    assert pull(island, 200, 0) == 8 and island.config.get("x_offset") != 0
+
+
+def test_a_notch_is_released_by_pulling_it_down(island):
+    island.config.set("notch_mode", True)
+    island.place()
+    island.finish()
+    assert pull(island, 100, 5) == 0 and island.notch
+    assert pull(island, 0, 40) == 40 and not island.notch
+
+
+def test_dragging_at_the_bottom(island):
+    island.config.set("position", "bottom")
+    island.place()
+    island.finish()
+    before = island.y() + island.island_rect().bottom()
+    pull(island, 0, -30)
+    assert island.y() + island.island_rect().bottom() == before - 30
+
+
+def test_only_one_copy_runs(tmp_path):
+    import subprocess
+    import sys
+    from pathlib import Path
+    code = ("import sys, pathlib, app; app.CONFIG_DIR = pathlib.Path(sys.argv[1]); lock = app.only_copy();"
+            "print(bool(lock), flush=True); sys.stdin.read()")
+    run = dict(cwd=Path(__file__).resolve().parent.parent, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    first = subprocess.Popen([sys.executable, "-c", code, str(tmp_path)], **run)
+    assert first.stdout.readline() == "True\n"
+    second = subprocess.Popen([sys.executable, "-c", code, str(tmp_path)], **run)
+    assert second.communicate("", timeout=20)[0] == "False\n"
+    first.kill()  # a crash must not lock the island out
+    first.communicate()
+    third = subprocess.Popen([sys.executable, "-c", code, str(tmp_path)], **run)
+    assert third.communicate("", timeout=20)[0] == "True\n"
