@@ -1,6 +1,6 @@
 import ctypes
+import sys
 from ctypes import wintypes
-import os
 from PyQt6.QtCore import QObject, pyqtSignal
 from config import ConfigManager
 
@@ -74,8 +74,10 @@ class TaskbarService(QObject):
     def __init__(self):
         super().__init__()
         self.config = ConfigManager()
-        self._user32 = ctypes.windll.user32
-        self._shell32 = ctypes.windll.shell32
+        self._user32 = ctypes.WinDLL("user32") if sys.platform == "win32" else None
+        self._shell32 = ctypes.WinDLL("shell32") if sys.platform == "win32" else None
+        if self._user32:
+            self._user32.FindWindowW.restype = wintypes.HWND
 
     def is_autohide_enabled(self) -> bool:
         try:

@@ -1,400 +1,335 @@
+"""One conversation with the AI provider you picked: Gemini, Claude, OpenAI, Ollama, or the Claude Code
+login on this PC (no API key)."""
 import base64
 import json
-import time
+import os
+import shutil
 import subprocess
+import tempfile
 import threading
+import time
+from pathlib import Path
+
 import requests
-from PyQt6.QtCore import QObject, pyqtSignal, QBuffer, QIODevice, Qt
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtCore import QBuffer, QIODevice, QObject, Qt, pyqtSignal
+from PyQt6.QtGui import QGuiApplication
+
 from config import ConfigManager
+import i18n
+from i18n import tr
+from services import tasks
+from services.windows_shell import no_window
+
+PROVIDERS = {
+    "gemini": "Google Gemini", "claude": "Anthropic Claude", "openai": "OpenAI", "ollama": "Ollama (on this PC)",
+    "local": "Claude Code (your login)",
+}
+KEYS = {"gemini": "gemini_api_key", "claude": "claude_api_key", "openai": "openai_api_key"}
+STATUS_COLORS = {"Idle": "success", "Thinking": "accent", "Auditing": "accent2", "Ralph Loop": "warning",
+                 "Seeing Screen": "accent2"}
+SEE_SCREEN = ("Look at this screenshot of my screen. Say what matters in it. If there is code, an error or a design, "
+              "explain it and tell me what to do next.")
+CLIPBOARD = {"explain": "Explain this briefly and clearly:\n\n", "fix": "Find the problems in this code, then give the "
+             "corrected version with a one-line reason for each change:\n\n"}
+CLI_MISSING = "Claude Code was not found on this PC. Install it, then run `claude` once to sign in."
+
+
+class AIError(Exception):
+    pass
+
+
+def find_claude():
+    found = shutil.which("claude")
+    if found:
+        return found
+    home = Path.home()
+    for p in (home / ".local/bin/claude.exe", home / ".local/bin/claude", home / ".claude/local/claude.exe"):
+        if p.exists():
+            return str(p)
+    return None
+
+
+def jpeg(pixmap, limit=1568):
+    if max(pixmap.width(), pixmap.height()) > limit:
+        pixmap = pixmap.scaled(limit, limit, Qt.AspectRatioMode.KeepAspectRatio,
+                               Qt.TransformationMode.SmoothTransformation)
+    buf = QBuffer()
+    buf.open(QIODevice.OpenModeFlag.WriteOnly)
+    pixmap.save(buf, "JPEG", 85)
+    return bytes(buf.data())
+
+
+def build_request(provider, config, history, prompt, image=None):
+    """(url, headers, body) for an API provider. history: [(role, text)], role is "user" or "assistant"."""
+    b64 = base64.b64encode(image).decode() if image else None
+    model = config.get(f"{provider}_model")
+    if provider == "gemini":
+        parts = [{"text": prompt}] + ([{"inline_data": {"mime_type": "image/jpeg", "data": b64}}] if b64 else [])
+        turns = [{"role": "model" if r == "assistant" else "user", "parts": [{"text": t}]} for r, t in history]
+        return (f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                {"x-goog-api-key": config.get("gemini_api_key").strip()},
+                {"contents": turns + [{"role": "user", "parts": parts}]})
+    turns = [{"role": r, "content": t} for r, t in history]
+    if provider == "claude":
+        content = [{"type": "text", "text": prompt}]
+        if b64:
+            content.insert(0, {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b64}})
+        return ("https://api.anthropic.com/v1/messages",
+                {"x-api-key": config.get("claude_api_key").strip(), "anthropic-version": "2023-06-01"},
+                {"model": model, "max_tokens": 4096, "messages": turns + [{"role": "user", "content": content}]})
+    if provider == "openai":
+        content = [{"type": "text", "text": prompt}]
+        if b64:
+            content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}})
+        return ("https://api.openai.com/v1/chat/completions",
+                {"Authorization": f"Bearer {config.get('openai_api_key').strip()}"},
+                {"model": model, "messages": turns + [{"role": "user", "content": content}]})
+    message = {"role": "user", "content": prompt, **({"images": [b64]} if b64 else {})}
+    return (config.get("ollama_url").rstrip("/") + "/api/chat", {},
+            {"model": model, "messages": turns + [message], "stream": False})
+
+
+def read_answer(provider, data):
+    try:
+        if provider == "gemini":
+            text = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"])
+        elif provider == "claude":
+            text = "".join(b["text"] for b in data["content"] if b.get("type") == "text")
+        elif provider == "openai":
+            text = data["choices"][0]["message"]["content"]
+        else:
+            text = data["message"]["content"]
+    except (KeyError, IndexError, TypeError):
+        text = ""
+    if not text:
+        raise AIError(tr("The answer came back empty. The provider may have declined it."))
+    return text
+
+
+def answer_in():
+    """The ready-made questions are in English, so say which language the answer should have."""
+    return "" if i18n.code == "en" else f" Answer in {i18n.LANGUAGES[i18n.code]}. "
+
+
+def error_text(r):
+    try:
+        e = r.json()
+        e = e.get("error", e) if isinstance(e, dict) else e
+        text = e.get("message") if isinstance(e, dict) else str(e)
+    except ValueError:
+        text = r.text
+    return f"{(text or 'Request failed')[:300]} ({r.status_code})"
+
 
 class AIService(QObject):
-    status_changed = pyqtSignal(str, str) # status_text, color
-    response_ready = pyqtSignal(str, str) # title, content
-    execution_started = pyqtSignal(str)   # action_name
-    screen_captured = pyqtSignal(object)  # QPixmap
-    connection_tested = pyqtSignal(bool, str) # success, message
+    status_changed = pyqtSignal(str, str)
+    started = pyqtSignal(str)
+    chunk = pyqtSignal(str)
+    finished = pyqtSignal(str, str)  # title, text
+    connection_tested = pyqtSignal(bool, str)
 
     def __init__(self):
         super().__init__()
         self.config = ConfigManager()
         self.current_status = "Idle"
-        self.last_screenshot_pixmap = None
-        
-        self.status_colors = {
-            "Idle": "#10b981",          # Emerald green
-            "Thinking": "#00f0ff",      # Cyan
-            "Coding": "#3b82f6",        # Electric blue
-            "Auditing": "#a855f7",      # Purple (CodeRabbit)
-            "Ralph Loop": "#f59e0b",    # Amber (Ralph)
-            "Seeing Screen": "#ec4899", # Hot pink (Vision)
-            "Error": "#ef4444"          # Red
-        }
+        self.history = []
+        self.busy = False
+        self._cli_session = None
+        self._process = None
+        self._job = 0
 
-    def set_status(self, status):
+    # ------------------------------------------------------------ asking
+
+    def problem(self, provider=None):
+        """What stops this provider from answering, or an empty string."""
+        provider = provider or self.config.get("ai_provider")
+        if provider == "local":
+            return "" if find_claude() else tr(CLI_MISSING)
+        if provider in KEYS and not str(self.config.get(KEYS[provider])).strip():
+            return tr("Add your {name} key in Settings to start.", name=PROVIDERS[provider]) + (
+                " " + tr("Or pick Claude Code there: it is installed and needs no key.") if find_claude() else "")
+        return ""
+
+    def _set_status(self, status):
         self.current_status = status
-        color = self.status_colors.get(status, "#10b981")
-        self.status_changed.emit(status, color)
+        self.status_changed.emit(status, STATUS_COLORS.get(status, "accent"))
 
-    def capture_screen(self):
-        screen = QApplication.primaryScreen()
-        if screen:
-            pixmap = screen.grabWindow(0)
-            self.last_screenshot_pixmap = pixmap
-            self.screen_captured.emit(pixmap)
-            return pixmap
-        return None
-
-    def _pixmap_to_base64(self, pixmap, max_w=1280, max_h=720):
-        if not pixmap:
-            return ""
-        buffer = QBuffer()
-        buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-        scaled = pixmap.scaled(
-            max_w, max_h,
-            Qt.AspectRatioMode.KeepAspectRatio,
-            Qt.TransformationMode.SmoothTransformation
-        )
-        scaled.save(buffer, "JPEG", 82)
-        return base64.b64encode(buffer.data().data()).decode("utf-8")
-
-    def analyze_screen(self, custom_prompt=""):
-        self.set_status("Seeing Screen")
-        self.execution_started.emit("Capturing & analyzing screen...")
-
-        pixmap = self.capture_screen()
-        if not pixmap:
-            self.set_status("Idle")
-            self.response_ready.emit("Screen Capture Failed", "Could not capture primary display.")
+    def ask(self, prompt, image=None, shown=None, status="Thinking"):
+        prompt = (prompt or "").strip()
+        if not prompt or self.busy:
             return
+        self._begin(shown or prompt, status)
+        problem = self.problem()
+        if problem:
+            return self._end(self._job, tr("Set up AI"), problem)
+        provider, job, history = self.config.get("ai_provider"), self._job, list(self.history[-12:])
+        data = jpeg(image) if image is not None and not image.isNull() else None
 
-        b64_img = self._pixmap_to_base64(pixmap)
-        prompt = custom_prompt.strip() if custom_prompt else "Analyze what is on my screen right now. If there is code, terminal errors, or UI design, explain it and give recommendations."
+        def work():
+            if provider == "local":
+                return self._ask_cli(job, prompt, data)
+            url, headers, body = build_request(provider, self.config, history, prompt, data)
+            r = requests.post(url, headers=headers, json=body, timeout=90)
+            if not r.ok:
+                raise AIError(error_text(r))
+            return read_answer(provider, r.json())
 
-        def worker():
-            try:
-                provider = self.config.get("ai_provider", "gemini")
-                result = self._dispatch_vision_query(provider, prompt, b64_img)
-                self.response_ready.emit("AI Screen Vision", result)
-            except Exception as e:
-                self.response_ready.emit("Vision Error", str(e))
-            finally:
-                self.set_status("Idle")
+        def done(text):
+            if job == self._job:
+                self.history += [("user", prompt), ("assistant", text)]
+                self._end(job, PROVIDERS[provider], text)
 
-        threading.Thread(target=worker, daemon=True).start()
+        def failed(e):
+            text = str(e) if isinstance(e, AIError) else tr(
+                "Could not reach {name}. Check your connection.", name=PROVIDERS[provider])
+            print(f"AI: {type(e).__name__}")
+            self._end(job, tr("Something went wrong"), text)
+        tasks.run(work, done, failed)
 
-    def _dispatch_vision_query(self, provider, prompt, b64_img):
-        # 1. Google Gemini (Free tier available)
-        if provider == "gemini":
-            key = self.config.get("gemini_api_key", "").strip()
-            if key:
-                model = self.config.get("active_ai_model", "gemini-1.5-flash")
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
-                payload = {
-                    "contents": [{
-                        "parts": [
-                            {"text": prompt},
-                            {
-                                "inline_data": {
-                                    "mime_type": "image/jpeg",
-                                    "data": b64_img
-                                }
-                            }
-                        ]
-                    }]
-                }
-                resp = requests.post(url, json=payload, timeout=25)
-                if resp.status_code == 200:
-                    data = resp.json()
-                    return data["candidates"][0]["content"]["parts"][0]["text"]
-                else:
-                    return f"Gemini Error ({resp.status_code}): {resp.text[:300]}"
+    def _begin(self, shown, status):
+        self._job += 1
+        self.busy = True
+        self._set_status(status)
+        self.started.emit(shown)
 
-        # 2. Anthropic Claude (Claude 3.5 Sonnet Vision)
-        elif provider == "claude":
-            key = self.config.get("claude_api_key", "").strip()
-            if key:
-                url = "https://api.anthropic.com/v1/messages"
-                headers = {
-                    "x-api-key": key,
-                    "anthropic-version": "2023-06-01",
-                    "content-type": "application/json"
-                }
-                payload = {
-                    "model": "claude-3-5-sonnet-20241022",
-                    "max_tokens": 1024,
-                    "messages": [{
-                        "role": "user",
-                        "content": [
-                            {
-                                "type": "image",
-                                "source": {
-                                    "type": "base64",
-                                    "media_type": "image/jpeg",
-                                    "data": b64_img
-                                }
-                            },
-                            {"type": "text", "text": prompt}
-                        ]
-                    }]
-                }
-                resp = requests.post(url, headers=headers, json=payload, timeout=30)
-                if resp.status_code == 200:
-                    return resp.json()["content"][0]["text"]
-                else:
-                    return f"Claude Error ({resp.status_code}): {resp.text[:300]}"
+    def _end(self, job, title, text):
+        if job != self._job:
+            return  # stopped or replaced
+        self.busy, self._process = False, None
+        self._set_status("Idle")
+        self.finished.emit(title, text)
 
-        # 3. OpenAI (GPT-4o Vision)
-        elif provider == "openai":
-            key = self.config.get("openai_api_key", "").strip()
-            if key:
-                url = "https://api.openai.com/v1/chat/completions"
-                headers = {
-                    "Authorization": f"Bearer {key}",
-                    "Content-Type": "application/json"
-                }
-                payload = {
-                    "model": "gpt-4o-mini",
-                    "messages": [{
-                        "role": "user",
-                        "content": [
-                            {"type": "text", "text": prompt},
-                            {
-                                "type": "image_url",
-                                "image_url": {"url": f"data:image/jpeg;base64,{b64_img}"}
-                            }
-                        ]
-                    }],
-                    "max_tokens": 1000
-                }
-                resp = requests.post(url, headers=headers, json=payload, timeout=30)
-                if resp.status_code == 200:
-                    return resp.json()["choices"][0]["message"]["content"]
-                else:
-                    return f"OpenAI Error ({resp.status_code}): {resp.text[:300]}"
+    def stop(self):
+        if self.busy:
+            process, job = self._process, self._job
+            self._end(job, tr("Stopped"), "")
+            self._job += 1
+            if process:
+                process.kill()
 
-        # 4. Ollama (100% Free & Local)
-        elif provider == "ollama":
-            base_url = self.config.get("ollama_url", "http://localhost:11434").rstrip("/")
-            model = self.config.get("ollama_model", "llama3.2-vision")
-            url = f"{base_url}/api/generate"
-            payload = {
-                "model": model,
-                "prompt": prompt,
-                "images": [b64_img],
-                "stream": False
-            }
-            try:
-                resp = requests.post(url, json=payload, timeout=40)
-                if resp.status_code == 200:
-                    return resp.json().get("response", "No response from Ollama.")
-                else:
-                    return f"Ollama Error ({resp.status_code}): {resp.text[:300]}"
-            except Exception as e:
-                return f"Could not connect to Ollama at {base_url}. Ensure Ollama is running (`ollama serve`). Details: {e}"
+    def reset(self):
+        self.stop()
+        self.history, self._cli_session = [], None
 
-        # 5. Smart Local Pair Programmer Fallback (When no key is configured)
-        time.sleep(0.7)
-        clipboard_peek = QApplication.clipboard().text() if QApplication.clipboard() else ""
-        clip_summary = f"\nClipboard text detected ({len(clipboard_peek)} chars): '{clipboard_peek[:80]}...'" if clipboard_peek else ""
+    def _ask_cli(self, job, prompt, image):
+        """Run `claude -p` with read-only tools and hooks off, streaming the answer."""
+        exe, shot = find_claude(), None
+        if not exe:
+            raise AIError(CLI_MISSING)
+        if image:
+            fd, shot = tempfile.mkstemp(prefix="island-", suffix=".jpg")
+            with os.fdopen(fd, "wb") as f:
+                f.write(image)
+            prompt = f"Read the picture at {shot} first.\n\n{prompt}"
+        cmd = [exe, "-p", "--output-format", "stream-json", "--include-partial-messages", "--verbose",
+               "--tools", "Read,WebSearch", "--allowedTools", "Read,WebSearch",
+               "--settings", '{"disableAllHooks":true}']
+        if self._cli_session:
+            cmd += ["--resume", self._cli_session]
+        p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             encoding="utf-8", errors="replace", cwd=tempfile.gettempdir(), **no_window())
+        if job != self._job:
+            p.kill()
+        self._process = p
+        errors = []
+        threading.Thread(target=lambda: errors.append(p.stderr.read()), daemon=True).start()
+        result = None
+        try:
+            p.stdin.write(prompt)
+            p.stdin.close()
+            for line in p.stdout:
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if row.get("type") == "stream_event":
+                    delta = (row.get("event") or {}).get("delta") or {}
+                    if delta.get("type") == "text_delta" and job == self._job:
+                        self.chunk.emit(delta.get("text", ""))
+                elif row.get("type") == "result":
+                    result = row
+            p.wait()
+        except BrokenPipeError:
+            pass
+        finally:
+            if shot:
+                os.unlink(shot)
+        if not result or result.get("is_error"):
+            detail = (result or {}).get("result") or "".join(errors).strip()
+            raise AIError(str(detail)[:300] or tr("Claude Code stopped without an answer."))
+        self._cli_session = result.get("session_id")
+        return result.get("result") or ""
 
-        return (
-            f"👀 Screen Captured Successfully!\n\n"
-            f"• Resolution: {self.last_screenshot_pixmap.width()}x{self.last_screenshot_pixmap.height()}\n"
-            f"• Vision Mode: Ready for live multimodal pair-programming{clip_summary}\n\n"
-            f"💡 Connect your Free AI Account in Settings:\n"
-            f"   1. Right-click the Island ➔ '⚙️ Settings & AI Accounts'\n"
-            f"   2. Select 'Google Gemini' (100% Free via Google AI Studio) or 'Ollama' (Free offline)\n"
-            f"   3. Paste your key and click 'Test Connection' to enable live screen inspection!"
-        )
+    # ------------------------------------------------------------ shortcuts
 
-    def test_connection(self, provider, api_key="", ollama_url=""):
-        def worker():
-            try:
-                if provider == "gemini":
-                    key = api_key.strip()
-                    if not key:
-                        self.connection_tested.emit(False, "API Key is required for Gemini.")
-                        return
-                    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={key}"
-                    payload = {"contents": [{"parts": [{"text": "Hello"}]}]}
-                    t0 = time.time()
-                    resp = requests.post(url, json=payload, timeout=10)
-                    lat = int((time.time() - t0) * 1000)
-                    if resp.status_code == 200:
-                        self.connection_tested.emit(True, f"Connected to Google Gemini! (Latency: {lat}ms)")
-                    else:
-                        self.connection_tested.emit(False, f"Gemini Error ({resp.status_code}): {resp.text[:150]}")
+    @staticmethod
+    def capture_screen(screen=None):
+        screen = screen or QGuiApplication.primaryScreen()
+        return screen.grabWindow(0) if screen else None
 
-                elif provider == "claude":
-                    key = api_key.strip()
-                    if not key:
-                        self.connection_tested.emit(False, "API Key is required for Claude.")
-                        return
-                    url = "https://api.anthropic.com/v1/messages"
-                    headers = {"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
-                    payload = {"model": "claude-3-5-haiku-20241022", "max_tokens": 10, "messages": [{"role": "user", "content": "hi"}]}
-                    t0 = time.time()
-                    resp = requests.post(url, headers=headers, json=payload, timeout=10)
-                    lat = int((time.time() - t0) * 1000)
-                    if resp.status_code == 200:
-                        self.connection_tested.emit(True, f"Connected to Anthropic Claude! (Latency: {lat}ms)")
-                    else:
-                        self.connection_tested.emit(False, f"Claude Error ({resp.status_code}): {resp.text[:150]}")
-
-                elif provider == "openai":
-                    key = api_key.strip()
-                    if not key:
-                        self.connection_tested.emit(False, "API Key is required for OpenAI.")
-                        return
-                    url = "https://api.openai.com/v1/models"
-                    headers = {"Authorization": f"Bearer {key}"}
-                    t0 = time.time()
-                    resp = requests.get(url, headers=headers, timeout=10)
-                    lat = int((time.time() - t0) * 1000)
-                    if resp.status_code == 200:
-                        self.connection_tested.emit(True, f"Connected to OpenAI! (Latency: {lat}ms)")
-                    else:
-                        self.connection_tested.emit(False, f"OpenAI Error ({resp.status_code}): {resp.text[:150]}")
-
-                elif provider == "ollama":
-                    url = f"{ollama_url.rstrip('/')}/api/tags"
-                    t0 = time.time()
-                    resp = requests.get(url, timeout=5)
-                    lat = int((time.time() - t0) * 1000)
-                    if resp.status_code == 200:
-                        models = [m.get("name") for m in resp.json().get("models", [])]
-                        m_str = ", ".join(models[:3]) if models else "No models pulled yet"
-                        self.connection_tested.emit(True, f"Connected to Ollama! Models: {m_str} ({lat}ms)")
-                    else:
-                        self.connection_tested.emit(False, f"Ollama Error ({resp.status_code})")
-                else:
-                    self.connection_tested.emit(True, "Local CLI Bridge ready.")
-            except Exception as e:
-                self.connection_tested.emit(False, f"Connection failed: {e}")
-
-        threading.Thread(target=worker, daemon=True).start()
-
-    def ask_ai(self, prompt, include_screen=False):
-        if not prompt or not prompt.strip():
-            return
-
-        if include_screen:
-            self.analyze_screen(prompt)
-            return
-
-        self.set_status("Thinking")
-        self.execution_started.emit("Generating response...")
-
-        def worker():
-            try:
-                provider = self.config.get("ai_provider", "gemini")
-                clean_prompt = prompt.strip()
-                
-                # Check for configured provider key
-                if provider == "gemini" and self.config.get("gemini_api_key"):
-                    key = self.config.get("gemini_api_key")
-                    model = self.config.get("active_ai_model", "gemini-1.5-flash")
-                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
-                    resp = requests.post(url, json={"contents": [{"parts": [{"text": clean_prompt}]}]}, timeout=20)
-                    if resp.status_code == 200:
-                        ans = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
-                        self.response_ready.emit("Gemini Response", ans)
-                        return
-
-                # Default local developer response
-                time.sleep(0.5)
-                ans = (
-                    f"Command received: '{clean_prompt[:60]}...'\n\n"
-                    f"✓ Assistant Provider: {provider.upper()}\n"
-                    f"✓ Context & Project State active\n"
-                    f"✓ Ready for Ralph loops & CodeRabbit pre-merge checks."
-                )
-                self.response_ready.emit("AI Companion", ans)
-            except Exception as e:
-                self.response_ready.emit("Error", str(e))
-            finally:
-                self.set_status("Idle")
-
-        threading.Thread(target=worker, daemon=True).start()
+    def analyze_screen(self, prompt="", screen=None):
+        if not self.config.get("ai_vision_enabled"):
+            self._begin(tr("See my screen"), "Seeing Screen")
+            return self._end(self._job, tr("Screen capture is off"), tr("Turn it on in Settings, under AI."))
+        self.ask(prompt or SEE_SCREEN + answer_in(), self.capture_screen(screen), shown=prompt or tr("See my screen"),
+                 status="Seeing Screen")
 
     def process_clipboard(self, action="explain"):
-        text = QApplication.clipboard().text() if QApplication.clipboard() else ""
-        if not text or not text.strip():
-            self.response_ready.emit("Clipboard Empty", "Please copy code or text to your clipboard first!")
+        text = QGuiApplication.clipboard().text().strip()
+        name = tr("Fix my clipboard") if action == "fix" else tr("Explain my clipboard")
+        if not text:
+            self._begin(name, "Thinking")
+            return self._end(self._job, tr("Nothing copied"), tr("Copy some text or code first, then try again."))
+        self.ask(answer_in().strip() + CLIPBOARD[action] + text[:20000], shown=name)
+
+    def _run_tool(self, name, status, cmd, timeout, empty):
+        if self.busy:
             return
+        self._begin(name, status)
+        job = self._job
 
-        self.set_status("Thinking")
-        self.execution_started.emit("Analyzing Clipboard...")
+        def work():
+            r = subprocess.run(cmd, cwd=Path(__file__).resolve().parent.parent, capture_output=True, timeout=timeout,
+                               encoding="utf-8", errors="replace", **no_window())
+            return (r.stdout or r.stderr).strip() or f"{empty} ({r.returncode})"
 
-        def worker():
-            try:
-                lines = text.strip().split("\n")
-                line_count = len(lines)
-                if action == "fix":
-                    self.set_status("Coding")
-                    solution = (
-                        f"Analyzed {line_count} line(s) from clipboard:\n\n"
-                        f"✓ Code snippet validated\n"
-                        f"✓ Checked for unhandled exceptions & memory leaks\n"
-                        f"✓ Recommended optimization: Ensure proper error boundaries & type guards\n\n"
-                        f"Preview: {lines[0] if lines else ''}..."
-                    )
-                    self.response_ready.emit("Code Fix Ready", solution)
-                else:
-                    solution = (
-                        f"Codebase Explainer ({line_count} lines):\n\n"
-                        f"• Purpose: Logic execution / utility block\n"
-                        f"• Structure: {min(line_count, 15)} active statements\n"
-                        f"• Status: Clean syntax, ready for unit tests and PRD integration"
-                    )
-                    self.response_ready.emit("Clipboard Explanation", solution)
-            except Exception as e:
-                self.response_ready.emit("Error", f"Failed analyzing clipboard: {e}")
-            finally:
-                self.set_status("Idle")
+        def failed(e):
+            text = {FileNotFoundError: tr("{name} is not installed on this PC.", name=cmd[0]),
+                    subprocess.TimeoutExpired: tr(
+                        "Still not done after {n} minutes, so it was stopped.", n=timeout // 60)}
+            self._end(job, name, text.get(type(e), str(e)))
+        tasks.run(work, lambda out: self._end(job, name, out[-6000:]), failed)
 
-        threading.Thread(target=worker, daemon=True).start()
+    def run_coderabbit_review(self):
+        local = Path.home() / "AppData/Local/Programs/coderabbit/coderabbit.exe"
+        exe = shutil.which("coderabbit") or (str(local) if local.exists() else "coderabbit")
+        self._run_tool(tr("CodeRabbit review"), "Auditing", [exe, "review", "--agent"], 600, tr("The review printed nothing"))
 
-    def run_coderabbit_review(self, target_dir="."):
-        self.set_status("Auditing")
-        self.execution_started.emit("Running CodeRabbit Review...")
+    def run_ralph_loop(self):
+        self._run_tool(tr("Ralph loop"), "Ralph Loop", [
+            "powershell", "-ExecutionPolicy", "Bypass", "-File", ".\\ralph.ps1", "-MaxIterations", "3"], 1800,
+            tr("The loop printed nothing"))
 
-        def worker():
-            try:
-                import shutil
-                from pathlib import Path
-                local_cr = Path.home() / "AppData" / "Local" / "Programs" / "coderabbit" / "coderabbit.exe"
-                cr_bin = shutil.which("coderabbit") or (str(local_cr) if local_cr.exists() else "coderabbit")
-                
-                cmd = [cr_bin, "review", "--agent"]
-                process = subprocess.run(cmd, cwd=target_dir, capture_output=True, text=True, timeout=30)
-                output = process.stdout or process.stderr
-                if not output:
-                    output = "CodeRabbit review completed: Clean diff, zero high-severity issues found."
-                self.response_ready.emit("CodeRabbit Audit", output[:600])
-            except Exception as e:
-                self.response_ready.emit("CodeRabbit Notice", f"Review status: {e}")
-            finally:
-                self.set_status("Idle")
+    # ------------------------------------------------------------ settings
 
-        threading.Thread(target=worker, daemon=True).start()
+    def test_connection(self, provider):
+        problem = self.problem(provider)
+        if problem:
+            return self.connection_tested.emit(False, problem)
 
-    def run_ralph_loop(self, target_dir="."):
-        self.set_status("Ralph Loop")
-        self.execution_started.emit("Starting Ralph Loop...")
+        def work():
+            t0 = time.time()
+            if provider == "local":
+                r = subprocess.run([find_claude(), "--version"], capture_output=True, text=True, timeout=20,
+                                   **no_window())
+                return tr("Found {name}", name=r.stdout.strip())
+            url, headers, body = build_request(provider, self.config, [], "Reply with OK.")
+            r = requests.post(url, headers=headers, json=body, timeout=60)
+            if not r.ok:
+                raise AIError(error_text(r))
+            return tr("Connected. Answered in {n}s", n=f"{time.time() - t0:.1f}")
 
-        def worker():
-            try:
-                cmd = ["powershell", "-ExecutionPolicy", "Bypass", "-File", ".\\ralph.ps1", "-MaxIterations", "3"]
-                process = subprocess.run(cmd, cwd=target_dir, capture_output=True, text=True, timeout=45)
-                output = process.stdout or process.stderr
-                if not output:
-                    output = "Ralph Loop iteration finished. Check prd.json for updated story passes."
-                self.response_ready.emit("Ralph Loop Status", output[:600])
-            except Exception as e:
-                self.response_ready.emit("Ralph Loop", f"Execution notes: {e}")
-            finally:
-                self.set_status("Idle")
-
-        threading.Thread(target=worker, daemon=True).start()
+        def failed(e):
+            self.connection_tested.emit(False, str(e) if isinstance(e, AIError) else tr(
+                "Could not reach {name}. Check your connection.", name=PROVIDERS[provider]))
+        tasks.run(work, lambda m: self.connection_tested.emit(True, m), failed)

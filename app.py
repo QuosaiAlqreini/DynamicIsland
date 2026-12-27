@@ -1,134 +1,119 @@
+import subprocess
 import sys
-from PyQt6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
-from PyQt6.QtGui import QIcon, QPixmap, QPainter, QColor
-from PyQt6.QtCore import Qt
+from pathlib import Path
 
-from services.media_service import MediaService
-from services.system_service import SystemMonitorService
-from services.ai_service import AIService
-from services.taskbar_service import TaskbarService
+from PyQt6.QtCore import QRectF, Qt
+from PyQt6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPixmap
+from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
+
+import i18n
+from config import ConfigManager
+from hub import Hub
 from island_window import DynamicIslandWindow
-from styles import THEMES
+from services import tasks
+from services.windows_shell import Hotkeys
+from ui.find_overlay import Finder
+from ui.settings_window import SettingsWindow
+from ui.widgets import rounded
 
-def create_tray_icon():
-    # Generate clean 32x32 vector pill icon
-    pixmap = QPixmap(32, 32)
-    pixmap.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pixmap)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-    # Dark background pill
-    painter.setBrush(QColor("#0a0b0e"))
-    painter.setPen(QColor("#00f0ff"))
-    painter.drawRoundedRect(2, 8, 28, 16, 8, 8)
+def app_icon():
+    pm = QPixmap(64, 64)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    body = QRectF(3, 18, 58, 28)
+    g = QLinearGradient(body.topLeft(), body.bottomLeft())
+    g.setColorAt(0, QColor("#4a4f5b"))
+    g.setColorAt(1, QColor("#14161a"))
+    p.setPen(QColor("#8a909c"))
+    p.setBrush(g)
+    p.drawPath(rounded(body, 14))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor("#5fd0e6"))
+    p.drawEllipse(QRectF(12, 26, 12, 12))
+    p.end()
+    return QIcon(pm)
 
-    # Mini glowing core
-    painter.setBrush(QColor("#00f0ff"))
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.drawEllipse(6, 12, 8, 8)
 
-    painter.end()
-    return QIcon(pixmap)
+class App:
+    def __init__(self):
+        self.qt = QApplication(sys.argv)
+        self.qt.setApplicationName("Dynamic Island for Windows")
+        self.qt.setWindowIcon(app_icon())
+        self.qt.setQuitOnLastWindowClosed(False)
+        i18n.load(ConfigManager().get("language"))
+        self.qt.setLayoutDirection(i18n.direction())
+        tasks.init()
+        self.restarting = False
+        self.hub = Hub()
+        self.island = DynamicIslandWindow(self.hub)
+        self.finder = Finder()
+        self.settings = None
+        self.hub.settings_requested.connect(self.open_settings)
+        self.hub.find_requested.connect(self.finder.open)
+        self.hub.restart_requested.connect(self._restart)
 
-def main():
-    app = QApplication(sys.argv)
-    app.setApplicationName("Dynamic Island for Windows")
-    app.setQuitOnLastWindowClosed(False)
+        self.hub.hotkeys = self.hotkeys = Hotkeys()
+        self.qt.installNativeEventFilter(self.hotkeys.filter)
+        self.hotkeys.pressed.connect(self._hotkey)
+        if self.hub.config.get("hotkeys_enabled"):
+            self.hotkeys.register()
 
-    # Initialize Services
-    media_service = MediaService(interval_ms=1000)
-    sys_service = SystemMonitorService(interval_ms=1000)
-    ai_service = AIService()
-    taskbar_service = TaskbarService()
+        self.tray = QSystemTrayIcon(app_icon(), self.qt)
+        self.tray.setToolTip("Dynamic Island")
+        self.menu = QMenu()
+        self.menu.aboutToShow.connect(self._fill_menu)
+        self._fill_menu()
+        self.tray.setContextMenu(self.menu)
+        self.tray.activated.connect(self._tray)
+        self.qt.aboutToQuit.connect(self._quit)
 
-    # Initialize Main Island Window
-    island = DynamicIslandWindow(media_service, sys_service, ai_service, taskbar_service)
-    island.show()
+    def _fill_menu(self):
+        self.menu.clear()
+        self.island.fill_menu(self.menu)
 
-    # Initialize System Tray
-    tray_icon = QSystemTrayIcon(create_tray_icon(), app)
-    tray_icon.setToolTip("Dynamic Island for Windows (Antigravity & Claude Code)")
+    def _tray(self, reason):
+        if reason == QSystemTrayIcon.ActivationReason.Trigger:
+            self.island.toggle()
 
-    tray_menu = QMenu()
-    tray_menu.setStyleSheet("""
-        QMenu {
-            background-color: #0b0c10;
-            color: #f8fafc;
-            border: 1px solid #232733;
-            border-radius: 8px;
-            padding: 4px;
-        }
-        QMenu::item {
-            padding: 6px 16px;
-            border-radius: 4px;
-        }
-        QMenu::item:selected {
-            background-color: #151821;
-            color: #00f0ff;
-        }
-    """)
+    def _hotkey(self, name):
+        actions = {"ask": self.island.open_ask, "find": self.finder.toggle, "toggle": self.island.toggle}
+        if name in actions:
+            actions[name]()
 
-    # Toggle action
-    def toggle_island():
-        if island.isVisible():
-            island.hide()
-        else:
-            island.show()
+    def open_settings(self, page=""):
+        if self.settings is None:
+            self.settings = SettingsWindow(self.hub, page)
+            self.settings.destroyed.connect(self._settings_closed)
+        elif page:
+            self.settings.list.setCurrentRow([k for k, _, _ in SettingsWindow.PAGES].index(page))
+        self.settings.show()
+        self.settings.raise_()
+        self.settings.activateWindow()
 
-    show_action = tray_menu.addAction("👁️ Toggle Island")
-    show_action.triggered.connect(toggle_island)
+    def _settings_closed(self):
+        self.settings = None
 
-    # Settings & Accounts Action
-    settings_action = tray_menu.addAction("⚙️ Preferences & AI Accounts")
-    settings_action.triggered.connect(island.open_settings_dialog)
+    def _restart(self):
+        self.restarting = True
+        self.qt.quit()
 
-    # MacBook Mode (Taskbar Auto-Hide) Action
-    def toggle_macbook_mode():
-        cur = taskbar_service.is_autohide_enabled()
-        taskbar_service.set_autohide(not cur)
+    def _quit(self):
+        self.hotkeys.unregister()
+        self.hub.ai.stop()
+        self.hub.api.stop()
 
-    mb_action = tray_menu.addAction("🍏 MacBook Mode (Auto-Hide Taskbar)")
-    mb_action.setCheckable(True)
-    mb_action.setChecked(taskbar_service.is_autohide_enabled())
-    mb_action.triggered.connect(toggle_macbook_mode)
+    def run(self):
+        self.island.show()
+        self.tray.show()
+        self.hub.start()
+        code = self.qt.exec()
+        if self.restarting:  # only now, so that the shortcuts and the port are free again
+            self.tray.hide()
+            subprocess.Popen([sys.executable, str(Path(__file__).resolve())], cwd=Path(__file__).resolve().parent)
+        return code
 
-    # AI companion
-    def open_ai():
-        island.show()
-        island.expand()
-        island._switch_tab(2)
-
-    ai_action = tray_menu.addAction("🤖 Open AI Companion")
-    ai_action.triggered.connect(open_ai)
-
-    # Screen Vision Trigger
-    def capture_screen_ai():
-        island.show()
-        island.expand()
-        island._switch_tab(2)
-        ai_service.analyze_screen()
-
-    vision_action = tray_menu.addAction("👀 See Screen & Analyze")
-    vision_action.triggered.connect(capture_screen_ai)
-
-    # Themes submenu
-    theme_menu = tray_menu.addMenu("🎨 Themes")
-    for key, val in THEMES.items():
-        action = theme_menu.addAction(val["name"])
-        action.triggered.connect(lambda checked, k=key: island.set_theme(k))
-
-    tray_menu.addSeparator()
-    quit_action = tray_menu.addAction("❌ Exit")
-    quit_action.triggered.connect(app.quit)
-
-    tray_icon.setContextMenu(tray_menu)
-    tray_icon.show()
-
-    # Start services
-    media_service.start()
-    sys_service.start()
-
-    sys.exit(app.exec())
 
 if __name__ == "__main__":
-    main()
+    sys.exit(App().run())

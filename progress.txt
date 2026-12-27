@@ -30,3 +30,24 @@ Started: 2026-10-31 16:50
   - Ollama provides 100% free, offline, local vision models (such as `llama3.2-vision` and `llava`).
   - Windhawk Taskbar Styler XAML rules target `Taskbar.TaskbarFrame#TaskbarFrame` for floating dock style and `SystemTray.ClockButtonControl#ClockButton` for hiding redundant tray elements.
 ---
+
+## 2026-12-27 - US-011 to US-016
+- **Implemented:**
+  - New design (`ui/`, `island_window.py`, `styles.py`), one file per panel in `modules/`, services created in `hub.py`.
+  - AI agents, live activities, inbox, local API, weather, calendar, GitHub, shelf, clipboard, water, lyrics, find on screen.
+  - Removed the demo tracks and canned AI answers. A missing key or player now says so.
+- **Not verified:** nothing ran on Windows yet (media, volume, GPU, OCR, shortcuts, click-through, fullscreen, taskbar). Weather, GitHub, lyrics and calendar links were not tried against the live services. CodeRabbit was not installed.
+- **Learnings for future iterations:**
+  - Import `winsdk` only on worker threads. It makes the importing thread a multithreaded COM thread, which breaks drag and drop and the clipboard on the Qt thread.
+  - Hand results from threads to Qt through `services/tasks.py`, never by touching widgets.
+  - `python tools/preview.py preview` draws every panel, so design changes can be checked without Windows.
+---
+
+## 2026-12-27 - US-017 to US-019
+- **Implemented:** Bluetooth devices and batteries (`services/bluetooth_service.py`, `modules/devices.py`), updates (`services/update_service.py`), translations (`i18n.py`, `locales/`).
+- **Not verified:** the Bluetooth calls on Windows, and the translations by native speakers. CodeRabbit was not installed.
+- **Learnings for future iterations:**
+  - Put every visible text in `tr("...")` and add it to each file in `locales/`. `tests/test_i18n.py` names what is missing.
+  - Painted text needs `LEFT` or `RIGHT` from `ui/widgets.py`, because Qt flips a plain left alignment for Arabic.
+  - Raising `APP_VERSION` on main is what offers people an update.
+---
